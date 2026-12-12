@@ -30,6 +30,11 @@ written to `docs/build`. The build fails on a public name without a docstring, o
 a docstring no API page lists, and on a link that does not resolve. Its figures
 are made by the scripts in `docs/figures`, run in an environment with Plots.jl.
 
+The published site is built by GitHub Actions (`.github/workflows/docs.yml`), on
+a push to `main` and on a version tag, and pushed to the `gh-pages` branch that
+GitHub Pages serves: `main` becomes the `dev` version and a tag `vX.Y.Z` its own
+version and `stable`. A local build publishes nothing.
+
 ## The unit tests
 
 `test/runtests.jl` runs one file per subsystem in `test/unit`, bottom up by the

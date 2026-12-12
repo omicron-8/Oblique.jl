@@ -10,9 +10,18 @@ Its API is marked `public` rather than exported, so a driver loads it with
 using Oblique
 ```
 
-From a local clone, activate the repository with `--project=.` (or develop it
-into your environment with `Pkg.develop(path = "/path/to/Oblique")`). Oblique
-requires Julia 1.11 or later and is developed and tested on Julia 1.12.
+Install it from its repository, which tracks the latest release:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/omicron-8/Oblique.jl")
+```
+
+The examples, tests and this documentation's sources are in the repository,
+so to run them, clone it (`git clone https://github.com/omicron-8/Oblique.jl`) and activate the clone with
+`--project=.`, or develop it into your environment with
+`Pkg.develop(path = "/path/to/Oblique.jl")`. Oblique requires Julia 1.11 or
+later and is developed and tested on Julia 1.12.
 
 ## Optional packages
 
@@ -35,7 +44,7 @@ comm = Oblique.MPIComm()
 
 When running from a local clone with `--project=.`, Julia picks up optional
 packages installed in your global environment (`@v#.#`); on a cluster with an
-isolated environment, `Pkg.develop(path = "/path/to/Oblique")` into that
+isolated environment, `Pkg.develop(path = "/path/to/Oblique.jl")` into that
 environment alongside `MPI`, `KernelAbstractions` and your GPU vendor package.
 
 ## Running the examples

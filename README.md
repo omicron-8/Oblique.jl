@@ -20,7 +20,14 @@ progress: the architecture is not final and some basic features are missing.
 
 ## Running it
 
-Oblique is a Julia package whose core depends only on Julia's standard library.
+Oblique is a Julia package (Julia 1.11 or later) whose core depends only on
+Julia's standard library. Install it from this repository:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/omicron-8/Oblique.jl")
+```
+
 Its API is marked `public` rather than exported, so a driver loads it with
 `using Oblique` and writes `Oblique.name`:
 
@@ -32,7 +39,9 @@ Optional features (MPI, GPU via KernelAbstractions, and reading PNG pictures)
 load as package extensions when you load `MPI`, `KernelAbstractions` or
 `PNGFiles`.
 
-The examples are complete drivers; run one from the repository root:
+The examples, tests and documentation are in the repository. Clone it with
+`git clone https://github.com/omicron-8/Oblique.jl`; the examples are complete drivers, and one runs from the
+repository's root:
 
 ```sh
 julia --project=. examples/shock_tube_1D.jl
@@ -42,9 +51,10 @@ or from `examples/` with `julia --project=.. shock_tube_1D.jl`.
 
 ## Documentation
 
-The documentation is a Documenter site built from `docs/`: getting started,
-a guide to setting up a run, the methods, the API reference and a developer
-guide. Build it once its environment is instantiated:
+The documentation is at <https://omicron-8.github.io/Oblique.jl/stable/>:
+getting started, a guide to setting up a run, the methods, the API reference
+and a developer guide. It is a Documenter site built from `docs/`, and builds
+locally once its environment is instantiated:
 
 ```sh
 julia --project=docs -e 'using Pkg; Pkg.instantiate()'

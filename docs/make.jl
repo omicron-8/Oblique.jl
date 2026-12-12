@@ -4,7 +4,9 @@
 #     julia --project=docs docs/make.jl
 #
 # The docs environment holds Documenter, DocumenterCitations and Oblique (by
-# path); open docs/build/index.html in a browser.
+# path); open docs/build/index.html in a browser. On GitHub Actions
+# (.github/workflows/docs.yml) the build is also published to the gh-pages
+# branch, which GitHub Pages serves; a local build publishes nothing.
 
 using Documenter, DocumenterCitations, Oblique
 
@@ -43,8 +45,13 @@ const PAGES = [
 
 makedocs(; sitename = "Oblique", modules = [Oblique], pages = PAGES, plugins = [BIBLIOGRAPHY],
          format = Documenter.HTML(; prettyurls = false, mathengine = Documenter.KaTeX(),
-                                  edit_link = nothing, repolink = nothing, inventory_version = "dev",
+                                  edit_link = nothing, repolink = "https://github.com/omicron-8/Oblique.jl", inventory_version = "dev",
                                   size_threshold_warn = 400_000,
                                   size_threshold = 800_000),
          remotes = nothing, doctest = false, checkdocs = :public,
          warnonly = false)
+
+if get(ENV, "GITHUB_ACTIONS", "false") == "true"
+  deploydocs(; repo = "github.com/omicron-8/Oblique.jl.git", devbranch = "main",
+             push_preview = false)
+end
