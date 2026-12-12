@@ -1,0 +1,25 @@
+name = "Oblique"
+uuid = "9f8d9791-bf19-4508-b379-732002bdae24"
+version = "0.1.0"
+
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+Zlib_jll = "83775a58-1f1d-513f-b197-d71354ab007a"
+
+[weakdeps]
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
+MPI = "da04e1cc-30fd-572f-bb4f-1f8673147195"
+PNGFiles = "f57f5aa1-a3ce-4bc8-8ab9-96f992907883"
+
+[extensions]
+ObliqueKAExt = "KernelAbstractions"
+ObliqueMPIExt = "MPI"
+ObliquePNGExt = "PNGFiles"
+
+[compat]
+KernelAbstractions = "0.9"
+MPI = "0.20"
+PNGFiles = "0.4"
+julia = "1.11"

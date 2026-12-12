@@ -1,0 +1,87 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  10
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+6
+(
+    xmin
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       546;
+        matchTolerance  0.0001;
+        neighbourPatch  xmax;
+        transformType   translational;
+        separation      (-1 0 0);
+    }
+    xmax
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       583;
+        matchTolerance  0.0001;
+        neighbourPatch  xmin;
+        transformType   translational;
+        separation      (1 0 0);
+    }
+    ymin
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       620;
+        matchTolerance  0.0001;
+        neighbourPatch  ymax;
+        transformType   translational;
+        separation      (0 -1 0);
+    }
+    ymax
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       657;
+        matchTolerance  0.0001;
+        neighbourPatch  ymin;
+        transformType   translational;
+        separation      (0 1 0);
+    }
+    zmin
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       694;
+        matchTolerance  0.0001;
+        neighbourPatch  zmax;
+        transformType   translational;
+        separation      (0 0 -1);
+    }
+    zmax
+    {
+        type            cyclic;
+        inGroups        List<word> 1(cyclic);
+        nFaces          37;
+        startFace       731;
+        matchTolerance  0.0001;
+        neighbourPatch  zmin;
+        transformType   translational;
+        separation      (0 0 1);
+    }
+)
+
+// ************************************************************************* //

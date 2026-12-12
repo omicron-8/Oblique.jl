@@ -1,0 +1,18 @@
+FoamFile { format ascii; class dictionary; object controlDict; }
+
+// cavity2D's mesh, rewritten compressed by foamFormatConvert. OpenFOAM 10
+// compresses only ASCII files, so a compressed mesh is compressed ASCII.
+application       blockMesh;
+startFrom         startTime;
+startTime         0;
+stopAt            endTime;
+endTime           0;
+deltaT            1;
+writeControl      timeStep;
+writeInterval     1;
+writeFormat       ascii;
+writePrecision    17;
+writeCompression  on;
+timeFormat        general;
+timePrecision     6;
+runTimeModifiable false;

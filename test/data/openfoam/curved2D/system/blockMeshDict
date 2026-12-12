@@ -1,0 +1,30 @@
+FoamFile { format ascii; class dictionary; object blockMeshDict; }
+
+// A quarter annulus, radii 0.5 and 1, its arcs curved and its cells graded
+// threefold outwards: 12 x 16 cells, one thick.
+convertToMeters 1;
+
+vertices
+(
+    (0.5 0 0) (1 0 0) (0 1 0) (0 0.5 0)
+    (0.5 0 0.1) (1 0 0.1) (0 1 0.1) (0 0.5 0.1)
+);
+
+blocks ( hex (0 1 2 3 4 5 6 7) (12 16 1) simpleGrading (3 1 1) );
+
+edges
+(
+    arc 1 2 (0.70710678118654757 0.70710678118654757 0)
+    arc 5 6 (0.70710678118654757 0.70710678118654757 0.1)
+    arc 3 0 (0.35355339059327379 0.35355339059327379 0)
+    arc 7 4 (0.35355339059327379 0.35355339059327379 0.1)
+);
+
+boundary
+(
+    inner        { type wall;  faces ((0 4 7 3)); }
+    outer        { type patch; faces ((1 2 6 5)); }
+    bottom       { type patch; faces ((0 1 5 4)); }
+    left         { type patch; faces ((3 7 6 2)); }
+    frontAndBack { type empty; faces ((0 3 2 1) (4 5 6 7)); }
+);

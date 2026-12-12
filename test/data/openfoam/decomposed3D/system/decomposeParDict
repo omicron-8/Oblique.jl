@@ -1,0 +1,7 @@
+FoamFile { format ascii; class dictionary; object decomposeParDict; }
+
+// The polyhedra of dualCube8 in four quarters, two by two in x and y. The
+// quarters across a diagonal meet in a face or two beside the axis.
+numberOfSubdomains 4;
+method             simple;
+simpleCoeffs       { n (2 2 1); }

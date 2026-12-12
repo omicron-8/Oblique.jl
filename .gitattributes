@@ -1,0 +1,4 @@
+# Restart files are binary, and their magic number carries a CR LF on purpose.
+*.obq binary
+# OpenFOAM's binary mesh files are read byte for byte; its text files keep LF.
+test/data/openfoam/** -text

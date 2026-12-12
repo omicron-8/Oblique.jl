@@ -1,0 +1,5 @@
+FoamFile { format ascii; class dictionary; object decomposeParDict; }
+
+// cavity2D's mesh in four pieces by scotch.
+numberOfSubdomains 4;
+method             scotch;

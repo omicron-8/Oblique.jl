@@ -1,0 +1,16 @@
+FoamFile { format ascii; class dictionary; object controlDict; }
+
+application       blockMesh;
+startFrom         startTime;
+startTime         0;
+stopAt            endTime;
+endTime           0;
+deltaT            1;
+writeControl      timeStep;
+writeInterval     1;
+writeFormat       ascii;
+writePrecision    17;
+writeCompression  on;
+timeFormat        general;
+timePrecision     6;
+runTimeModifiable false;

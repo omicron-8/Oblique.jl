@@ -1,0 +1,66 @@
+Create time
+
+Create polyMesh for time = 0
+
+Time = 0s
+
+Mesh stats
+    points:           1476
+    faces:            3478
+    internal faces:   2824
+    cells:            1062
+    faces per cell:   5.9340866290018832
+    boundary patches: 6
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     636
+    prisms:        82
+    wedges:        5
+    pyramids:      66
+    tet wedges:    45
+    tetrahedra:    0
+    polyhedra:     228
+    Breakdown of polyhedra by number of faces:
+        faces   number of cells
+            6   144
+            8   84
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+                   Patch    Faces   Points                  Surface topology
+                    xmin      109      156  ok (non-closed singly connected)
+                    xmax      109      156  ok (non-closed singly connected)
+                    ymin      109      156  ok (non-closed singly connected)
+                    ymax      109      156  ok (non-closed singly connected)
+                    zmin      109      156  ok (non-closed singly connected)
+                    zmax      109      156  ok (non-closed singly connected)
+
+Checking geometry...
+    Overall domain bounding box (0 0 0) (1 1 1)
+    Mesh has 3 geometric (non-empty/wedge) directions (1 1 1)
+    Mesh has 3 solution (non-empty) directions (1 1 1)
+    Boundary openness (0 0 0) OK.
+    Max cell openness = 2.2746977071088612e-16 OK.
+    Max aspect ratio = 3.6768150265855297 OK.
+    Minimum face area = 0.0023144589706671848. Maximum face area = 0.01769005989144078.  Face area magnitudes OK.
+    Min volume = 9.190840762795525e-05. Max volume = 0.0021973665395105713.  Total volume = 0.99999999999999922.  Cell volumes OK.
+    Mesh non-orthogonality Max: 27.712000278071287 average: 6.3255314924425443
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 1.0046493739626916 OK.
+    Coupled point location match (average 0) OK.
+
+Mesh OK.
+
+End
+

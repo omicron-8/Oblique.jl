@@ -1,0 +1,35 @@
+FoamFile { format ascii; class dictionary; object blockMeshDict; }
+
+// One block whose floor is a polyline and whose left side an arc stated from
+// its upper corner, against the block's axis; graded in two sections across
+// and twofold upwards: 12 x 10 cells, one thick.
+convertToMeters 1;
+
+vertices
+(
+    (0 0 0) (2 0 0) (2 1.5 0) (0 1.5 0)
+    (0 0 0.1) (2 0 0.1) (2 1.5 0.1) (0 1.5 0.1)
+);
+
+blocks
+(
+    hex (0 1 2 3 4 5 6 7) (12 10 1)
+    simpleGrading (((0.5 0.5 4) (0.5 0.5 0.25)) 2 1)
+);
+
+edges
+(
+    polyLine 0 1 ((0.5 -0.1 0) (1 0.05 0) (1.5 -0.05 0))
+    polyLine 4 5 ((0.5 -0.1 0.1) (1 0.05 0.1) (1.5 -0.05 0.1))
+    arc 3 0 (-0.3 0.75 0)
+    arc 7 4 (-0.3 0.75 0.1)
+);
+
+boundary
+(
+    bottom       { type wall;  faces ((0 1 5 4)); }
+    right        { type patch; faces ((1 2 6 5)); }
+    top          { type patch; faces ((2 3 7 6)); }
+    left         { type wall;  faces ((3 0 4 7)); }
+    frontAndBack { type empty; faces ((0 3 2 1) (4 5 6 7)); }
+);

@@ -1,0 +1,15 @@
+FoamFile { format ascii; class dictionary; object extrudeMeshDict; }
+
+// The side z = 0 of polyhedra3D, irregular polygons, extruded three layers
+// deep: prisms on triangles to hexagons.
+constructFrom     patch;
+sourceCase        "../polyhedra3D";
+sourcePatches     (zmin);
+exposedPatchName  zmax;
+flipNormals       false;
+extrudeModel      linearNormal;
+nLayers           3;
+expansionRatio    1.0;
+linearNormalCoeffs { thickness 0.3; }
+mergeFaces        false;
+mergeTol          0;

@@ -1,0 +1,86 @@
+Create time
+
+Create polyMesh for time = 0
+
+Enabling all (cell, face, edge, point) topology checks.
+
+Enabling all geometry checks.
+
+Time = 0s
+
+Mesh stats
+    points:           286
+    internal points:  0
+    edges:            667
+    internal edges:   99
+    internal edges using one boundary point:   0
+    internal edges using two boundary points:  99
+    faces:            502
+    internal faces:   218
+    cells:            120
+    faces per cell:   6
+    boundary patches: 5
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     120
+    prisms:        0
+    wedges:        0
+    pyramids:      0
+    tet wedges:    0
+    tetrahedra:    0
+    polyhedra:     0
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Topological cell zip-up check OK.
+    Face-face connectivity OK.
+  <<Writing 4 cells with two non-boundary faces to set twoInternalFacesCells
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+    Patch               Faces    Points   Surface topology                   Bounding box
+    bottom              12       26       ok (non-closed singly connected)   (0 -0.095189547361560697 0) (2 0.047195262748346428 0.10000000000000002)
+    right               10       22       ok (non-closed singly connected)   (2 0 0) (2 1.5 0.10000000000000002)
+    top                 12       26       ok (non-closed singly connected)   (0 1.4999999999999998 0) (2 1.5 0.10000000000000002)
+    left                10       22       ok (non-closed singly connected)   (-0.29994955921595934 0 0) (0 1.5 0.10000000000000002)
+    frontAndBack        240      286      ok (non-closed singly connected)   (-0.29994955921595934 -0.095189547361560697 0) (2 1.5 0.10000000000000003)
+
+Checking geometry...
+    Overall domain bounding box (-0.29994955921595934 -0.095189547361560697 0) (2 1.5 0.10000000000000003)
+    Mesh has 2 geometric (non-empty/wedge) directions (1 1 0)
+    Mesh has 2 solution (non-empty) directions (1 1 0)
+    All edges aligned with or perpendicular to non-empty directions.
+    Boundary openness (-7.1125148985555249e-19 -8.6078374335190514e-18 -1.7048204164960781e-16) OK.
+    Max cell openness = 1.9345744898179658e-16 OK.
+    Max aspect ratio = 2.586889526989534 OK.
+    Minimum face area = 0.0056419571089367298. Maximum face area = 0.06212878656256754.  Face area magnitudes OK.
+    Min volume = 0.0005641957108936729. Max volume = 0.0062128786562567519.  Total volume = 0.33543573270295907.  Cell volumes OK.
+    Mesh non-orthogonality Max: 49.499496409058345 average: 16.279102924684121
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 1.8537038513989852 OK.
+    Coupled point location match (average 0) OK.
+    Face tets OK.
+    Min/max edge length = 0.074685728724997832 0.34486611233621789 OK.
+    All angles in faces OK.
+    Face flatness (1 = flat, 0 = butterfly) : min = 0.99999999999999967  average = 1
+    All face flatness OK.
+    Cell determinant (wellposedness) : minimum: 0.40701695318528541 average: 2.871114656103011
+    Cell determinant check OK.
+    Concave cell check OK.
+    Face interpolation weight : minimum: 0.37634337457016059 average: 0.4567022210779369
+    Face interpolation weight check OK.
+    Face volume ratio : minimum: 0.59887598318368185 average: 0.84200249975705388
+    Face volume ratio check OK.
+
+Mesh OK.
+
+End
+

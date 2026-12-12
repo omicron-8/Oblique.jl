@@ -1,0 +1,16 @@
+# made by make.py with Cantera 3.1.0
+# file	phase	its species in order
+cantera/files-3.1.0/KOH.yaml	KOH_plasma	Electron H H+ H- HO2 H2 H2+ H2- H2O H2O+ H2O2 H3O+ K K+ KH KO KO- KOH KOH+ K2 K2O2H2 O O+ O- OH OH+ OH- O2 O2+ O2- O3
+cantera/files-3.1.0/SiF4_NH3_mec.yaml	gas	H2 H N2 N NH NH2 NNH N2H2 N2H3 N2H4 HF F SIF4 SIF3 SIHF3 SIF3NH2 NH3
+cantera/files-3.1.0/air.yaml	air	O O2 N NO NO2 N2O N2 AR
+cantera/files-3.1.0/airNASA9.yaml	airNASA9	N2 O2 NO N O N2+ O2+ NO+ N+ O+ e-
+cantera/files-3.1.0/diamond.yaml	gas	H H2 CH3 CH4
+cantera/files-3.1.0/gri30.yaml	gri30	H2 H O O2 OH H2O HO2 H2O2 C CH CH2 CH2(S) CH3 CH4 CO CO2 HCO CH2O CH2OH CH3O CH3OH C2H C2H2 C2H3 C2H4 C2H5 C2H6 HCCO CH2CO HCCOH N NH NH2 NH3 NNH NO NO2 N2O HNO CN HCN H2CN HCNN HCNO HOCN HNCO NCO N2 AR C3H7 C3H8 CH2CHO CH3CHO
+cantera/files-3.1.0/gri30_highT.yaml	gri30	H2 H O O2 OH H2O HO2 H2O2 C CH CH2 CH2(S) CH3 CH4 CO CO2 HCO CH2O CH2OH CH3O CH3OH C2H C2H2 C2H3 C2H4 C2H5 C2H6 HCCO CH2CO HCCOH N NH NH2 NH3 NNH NO NO2 N2O HNO CN HCN H2CN HCNN HCNO HOCN HNCO NCO N2 AR C3H7 C3H8 CH2CHO CH3CHO
+cantera/files-3.1.0/gri30_ion.yaml	gas	H2 O2 H2O CH4 CO CO2 N2 H O OH HO2 H2O2 C CH CH2 CH2(S) CH3 HCO CH2O CH2OH CH3O CH3OH C2H C2H2 C2H3 C2H4 C2H5 C2H6 HCCO CH2CO HCCOH N NH NH2 NH3 NNH NO NO2 N2O HNO CN HCN H2CN HCNN HCNO HOCN HNCO NCO AR C3H7 C3H8 CH2CHO CH3CHO HCO+ H3O+ E
+cantera/files-3.1.0/h2o2.yaml	ohmech	H2 H O O2 OH H2O HO2 H2O2 AR N2
+cantera/files-3.1.0/methane_pox_on_pt.yaml	gas	H2 O2 H2O CH4 CO CO2 AR
+cantera/files-3.1.0/nDodecane_Reitz.yaml	nDodecane_IG	c12h26 o2 n2 co2 h2o co h2 oh h2o2 ho2 h o ch3o ch2o hco ch2 ch3 ch4 c2h2 c2h3 c12h25 c12h25o2 c12ket c10h21 c10h21o2 c10ket2-1 c7h15-2 c7h15o2 nc7ket23 c7h15o2h c7h14ooh o2c7h14ooh c7h15cho c7h15co c6h13cho c6h13co c6h13 c6h13o2 c6h13o c6h12 c6h12ooh c6h12ooho2 c6ket24 c6h12o c6h112-4 c6h11o2-4 c5h11 c5h10 c5h9 c4h9co c4h9 c4h9o2 c4h8ooh c4h8ooho2 c4ket23 c4h8 c4h7 c4h7o c3h7cho c3h7 c3h6 c3h5 c3h7o2 c3h6ooh c3h7o c3h6cho c2h5cho c2h5co c2h3cho c2h4 c2h5 ch3o2 ch2co ch2cho ch3co ch3cho ch3oh ch2oh ch3oco hcco c2h c3h2 c3h3 c4h2 c4h3 c4h4 c4h5 c5h5 c6h5o A1- A1c2h- A1c2h A1c2h3 A2- A2r5 A3- A1 A2 A3 A4
+cantera/files-3.1.0/ohn.yaml	gas	H2 H O O2 OH H2O HO2 H2O2 N NH NH2 NH3 NNH NO NO2 N2O HNO N2
+cantera/files-3.1.0/ptcombust.yaml	gas	H2 H O O2 OH H2O HO2 H2O2 C CH CH2 CH2(S) CH3 CH4 CO CO2 HCO CH2O CH2OH CH3O CH3OH C2H C2H2 C2H3 C2H4 C2H5 C2H6 HCCO CH2CO HCCOH AR N2
+cantera/files-3.1.0/sofc.yaml	gas	H2 H2O N2 O2

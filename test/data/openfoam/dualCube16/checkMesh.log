@@ -1,0 +1,62 @@
+Create time
+
+Create polyMesh for time = 0
+
+Time = 0s
+
+Mesh stats
+    points:           10572
+    faces:            28429
+    internal faces:   25663
+    cells:            9057
+    faces per cell:   5.9723970409627913
+    boundary patches: 1
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     7845
+    prisms:        360
+    wedges:        17
+    pyramids:      202
+    tet wedges:    45
+    tetrahedra:    0
+    polyhedra:     588
+    Breakdown of polyhedra by number of faces:
+        faces   number of cells
+            5   6
+            6   378
+            8   204
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+                   Patch    Faces   Points                  Surface topology
+                   walls     2766     2948      ok (closed singly connected)
+
+Checking geometry...
+    Overall domain bounding box (0 0 0) (1 1 1)
+    Mesh has 3 geometric (non-empty/wedge) directions (1 1 1)
+    Mesh has 3 solution (non-empty) directions (1 1 1)
+    Boundary openness (0 0 0) OK.
+    Max cell openness = 3.072094594500058e-16 OK.
+    Max aspect ratio = 4.0358022728243226 OK.
+    Minimum face area = 0.00024378281272478746. Maximum face area = 0.004811568165390025.  Face area magnitudes OK.
+    Min volume = 3.8149560566221607e-06. Max volume = 0.00030182747193156653.  Total volume = 0.99999999999999512.  Cell volumes OK.
+    Mesh non-orthogonality Max: 25.715929178215116 average: 4.4697553232879503
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 2.3178309741730012 OK.
+    Coupled point location match (average 0) OK.
+
+Mesh OK.
+
+End
+

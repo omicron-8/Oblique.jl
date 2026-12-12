@@ -1,0 +1,5 @@
+FoamFile { format ascii; class dictionary; object decomposeParDict; }
+
+// The polyhedra in three pieces by scotch.
+numberOfSubdomains 3;
+method             scotch;

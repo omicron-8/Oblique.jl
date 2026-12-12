@@ -1,0 +1,5 @@
+FoamFile { format ascii; class dictionary; object decomposeParDict; }
+
+// The periodic polyhedra in four pieces by scotch.
+numberOfSubdomains 4;
+method             scotch;

@@ -1,0 +1,19 @@
+# Julia
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+/Manifest.toml
+/test/Manifest.toml
+
+# Output files
+/examples/out*/
+/out*/
+*.vtk
+*.vtr
+*.vtu
+*.pvtr
+*.pvtu
+
+# Documentation
+/docs/build/
+/docs/Manifest.toml

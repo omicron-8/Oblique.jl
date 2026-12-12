@@ -1,0 +1,15 @@
+FoamFile { format ascii; class dictionary; object extrudeMeshDict; }
+
+// The side z = 0 of polyhedra3D, irregular polygons, extruded one cell thick;
+// make.sh then gives the two flat sides the type 'empty'.
+constructFrom     patch;
+sourceCase        "../polyhedra3D";
+sourcePatches     (zmin);
+exposedPatchName  zmax;
+flipNormals       false;
+extrudeModel      linearNormal;
+nLayers           1;
+expansionRatio    1.0;
+linearNormalCoeffs { thickness 0.1; }
+mergeFaces        false;
+mergeTol          0;

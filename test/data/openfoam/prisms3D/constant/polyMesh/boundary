@@ -1,0 +1,63 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  10
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+6
+(
+    xmin
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          48;
+        startFace       735;
+    }
+    xmax
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          30;
+        startFace       783;
+    }
+    ymin
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          54;
+        startFace       813;
+    }
+    ymax
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          36;
+        startFace       867;
+    }
+    zmin
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          99;
+        startFace       903;
+    }
+    zmax
+    {
+        type            wall;
+        inGroups        List<word> 1(wall);
+        nFaces          99;
+        startFace       1002;
+    }
+)
+
+// ************************************************************************* //

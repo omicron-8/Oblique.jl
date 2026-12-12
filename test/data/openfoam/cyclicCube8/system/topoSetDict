@@ -1,0 +1,7 @@
+FoamFile { format ascii; class dictionary; object topoSetDict; }
+
+// The cells refineHexMesh splits: the middle of the cube, clear of its sides.
+actions
+(
+    { name middle; type cellSet; action new; source boxToCell; box (0.3 0.3 0.3) (0.7 0.7 0.7); }
+);

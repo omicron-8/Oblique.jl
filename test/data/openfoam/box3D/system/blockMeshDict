@@ -1,0 +1,22 @@
+FoamFile { format ascii; class dictionary; object blockMeshDict; }
+
+// A box of 2 x 1 x 1 graded along every axis: 8 x 6 x 5 cells.
+convertToMeters 1;
+
+vertices
+(
+    (0 0 0) (2 0 0) (2 1 0) (0 1 0)
+    (0 0 1) (2 0 1) (2 1 1) (0 1 1)
+);
+
+blocks ( hex (0 1 2 3 4 5 6 7) (8 6 5) simpleGrading (2 0.5 3) );
+
+boundary
+(
+    xmin { type patch;         faces ((0 4 7 3)); }
+    xmax { type patch;         faces ((1 2 6 5)); }
+    ymin { type wall;          faces ((0 1 5 4)); }
+    ymax { type wall;          faces ((3 7 6 2)); }
+    zmin { type symmetryPlane; faces ((0 3 2 1)); }
+    zmax { type symmetry;      faces ((4 5 6 7)); }
+);

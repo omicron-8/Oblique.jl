@@ -1,0 +1,64 @@
+FoamFile { format ascii; class dictionary; object snappyHexMeshDict; }
+
+#includeEtc "caseDicts/mesh/generation/snappyHexMeshDict.cfg"
+
+// A sphere of unit diameter at the cube's centre, graded as the octree of
+// sphere_incompressible_3D.jl is: each level reaches four of its cells from
+// the surface, down to level 3, an eighth of a diameter, and the first three
+// diameters of the wake are level 2.
+castellatedMesh on;
+snap            on;
+addLayers       off;
+
+geometry
+{
+    sphere { type searchableSphere; centre (8 8 8); radius 0.5; }
+    wake   { type searchableBox; min (7 7 7); max (11 9 9); }
+};
+
+castellatedMeshControls
+{
+    features ();
+
+    refinementSurfaces
+    {
+        sphere
+        {
+            level (3 3);
+            patchInfo { type wall; }
+        }
+    }
+
+    refinementRegions
+    {
+        sphere { mode distance; levels ((0.5 3) (1.0 2) (2.0 1)); }
+        wake   { mode inside; levels ((1e15 2)); }
+    }
+
+    insidePoint (1.01 1.01 1.01);
+}
+
+snapControls
+{
+    nSmoothPatch 3;
+    tolerance 2.0;
+    nSolveIter 30;
+    nRelaxIter 5;
+    nFeatureSnapIter 10;
+    implicitFeatureSnap false;
+    explicitFeatureSnap false;
+    multiRegionFeatureSnap false;
+}
+
+addLayersControls
+{
+    layers {}
+    relativeSizes       true;
+    expansionRatio      1.2;
+    finalLayerThickness 0.5;
+    minThickness        1e-3;
+}
+
+writeFlags ();
+
+mergeTolerance 1e-6;
