@@ -58,8 +58,11 @@ then calls `Oblique.sync!(integ)`.
   requires `temperature` (and `Y` for reacting gases). Pass
   `scalars = StatedFlux()` for Danckwerts total-flux inflow on premixed flames.
 - `NoSlipWall(; velocity = nothing, temperature = nothing, model = ResolvedWall())`:
-  adiabatic when `temperature === nothing`, isothermal otherwise; supports
-  `WallFunction()` for turbulent wall heat transfer and shear.
+  adiabatic when `temperature === nothing`, isothermal at a number, and
+  conducting through a notional solid at a `ConjugateWall`, its enthalpy taken
+  again each step from the state ([A wall that conducts](boundaries.md#A-wall-that-conducts));
+  supports `WallFunction()` for turbulent wall heat transfer and shear, at an
+  adiabatic or an isothermal wall.
 - `SlipWall()`, `PressureOutlet(; pressure = 0.0)`, `ConvectiveOutlet()`,
   `Periodic()`, `Zerograd()`.
 

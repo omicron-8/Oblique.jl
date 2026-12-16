@@ -150,14 +150,22 @@ end
 @inline function ghostRelation(bd::NoSlipWall, physics::IncompressibleNavierStokes{D},
                                grid, f, icell, ighost, dx, k) where {D}
   k <= D && return mirrored(icell, wallVelocity(bd.velocity, k))
-  k == temperatureColumn(physics) && return wallTemperature(bd.temperature, icell)
+  k == temperatureColumn(physics) && return wallTemperature(bd.temperature, physics, dx, icell)
   k > D + 1 + nPassive(physics) && wallHoldsModelScalars(subgridModel(physics)) &&
     return mirrored(icell, 0.0)
   return copied(icell)
 end
 
-@inline wallTemperature(::Nothing, icell) = copied(icell)
-@inline wallTemperature(Tw::Float64, icell) = mirrored(icell, Tw)
+@inline wallTemperature(::Nothing, physics, dx, icell) = copied(icell)
+@inline wallTemperature(Tw::Float64, physics, dx, icell) = mirrored(icell, Tw)
+@inline function wallTemperature(w::ConjugateWall, physics, dx, icell)
+  a, b = conjugateCoefficients(w, temperatureConductivity(physics), dx)
+  return GhostRelation(icell, a, b)
+end
+
+# The Boussinesq temperature's conductivity, 'rho c_p' times its diffusivity.
+@inline temperatureConductivity(p::IncompressibleNavierStokes) =
+  p.density * p.buoyancy.cp * pick(p.diffusivity, p.buoyancy.temperature)
 
 @inline wallVelocity(::Nothing, k) = 0.0
 @inline wallVelocity(uw::SmallVec, k) = entry(uw, k)
@@ -318,6 +326,24 @@ boundaryRefusal(::BoundaryCondition, ::IncompressibleNavierStokes, grid, name) =
   "ConvectiveOutlet, Periodic or Zerograd."
 boundaryRefusal(::Union{NoSlipWall,SlipWall,Periodic,Zerograd},
                 ::IncompressibleNavierStokes, grid, name) = nothing
+boundaryRefusal(::ConjugateWall, ::IncompressibleNavierStokes, grid, name) = conjugateWallRefusal(name)
+
+# A conjugate wall conducts into the Boussinesq temperature, at the conductivity
+# its heat capacity gives, and the wall models here state a face's diffusivity,
+# not the heat through it.
+function boundaryRefusal(bd::NoSlipWall, physics::IncompressibleNavierStokes, grid, name)
+  bd.temperature isa ConjugateWall || return nothing
+  temperatureColumn(physics) > 0 ||
+    return "A NoSlipWall on :$name conducts heat through a ConjugateWall, and this flow has " *
+           "no temperature: give it a Boussinesq model."
+  physics.buoyancy.cp === nothing &&
+    return "A NoSlipWall on :$name conducts heat through a ConjugateWall, which needs the " *
+           "temperature's conductivity, rho cp times its diffusivity: state Boussinesq(; cp)."
+  modelsWall(bd) &&
+    return "A modelled NoSlipWall on :$name has a ConjugateWall: incompressible flow's wall " *
+           "models set the wall's diffusivity and take a held or an adiabatic wall."
+  return nothing
+end
 boundaryRefusal(::Union{VelocityInlet,PressureOutlet,ConvectiveOutlet}, physics, grid, name) =
   "it is a condition of incompressible flow, and states a velocity or a pressure " *
   "without the density and temperature this physics needs."

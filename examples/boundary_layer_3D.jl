@@ -34,28 +34,28 @@
 # the layer settled from t = 100 at delta_99 1.17 at the plane:
 #
 #   x      delta_99  theta   H     Re_theta  C_f      Coles-Fernholz  Schultz-Grunow
-#   1.94   1.051     0.1027  1.24  2054      0.00404  +16.3%          +9.4%
-#   5.94   1.131     0.1108  1.25  2216      0.00393  +15.0%          +8.3%
-#   9.94   1.214     0.1191  1.25  2381      0.00385  +14.3%          +7.8%
+#   1.94   1.051     0.1046  1.25  2092      0.00398  +15.1%          +8.3%
+#   5.94   1.127     0.1124  1.25  2248      0.00387  +13.5%          +6.9%
+#   9.94   1.208     0.1204  1.25  2407      0.00380  +13.0%          +6.6%
 #
-# The momentum integral holds: d theta/dx 0.00204 against C_f/2 0.00197,
-# +3.8%. The mean profile at x = 6 is within 3% of the log law at y+ 125 and
-# 208. The skin friction is 14% to 16% above Coles and Fernholz's, the shape
-# factor 1.25 full: the log-layer mismatch of a law matched at the first cell,
-# whose velocity the outer flow's LES makes too fast (Kawai & Larsson 2012).
-# On 96 x 32 x 48, the span twice as fine (83 minutes on eight threads), the
-# excess grows, 18% to 22% at Re_theta 2133 to 2468, the momentum integral
-# holding to 2.8%. On 192 x 64 x 48, twice as fine along the stream and
-# across the layer too, the first cell's centre at y+ 19 (3.7 hours on
-# sixteen threads), it is gone:
+# The momentum integral holds: d theta/dx 0.00196 against C_f/2 0.00194,
+# +0.9%. The mean profile at x = 6 is 4.4% above the log law at y+ 124 and
+# 0.4% below it at 206. The skin friction is 13% to 15% above Coles and
+# Fernholz's, the shape factor 1.25 full: the log-layer mismatch of a law
+# matched at the first cell, whose velocity the outer flow's LES makes too
+# fast (Kawai & Larsson 2012). On 96 x 32 x 48, the span twice as fine (83
+# minutes on eight threads), the excess grows, 18% to 22% at Re_theta 2194 to
+# 2511, the momentum integral holding to 3.0%. On 192 x 64 x 48, twice as
+# fine along the stream and across the layer too, the first cell's centre at
+# y+ 19 (3.7 hours on sixteen threads), it is gone:
 #
 #   x      delta_99  theta   H     Re_theta  C_f      Coles-Fernholz  Schultz-Grunow
-#   1.97   1.037     0.1222  1.35  2445      0.00351  +5.0%           -1.0%
-#   5.97   1.092     0.1288  1.36  2575      0.00337  +1.8%           -3.9%
-#   9.97   1.159     0.1360  1.35  2719      0.00335  +2.5%           -3.1%
+#   1.97   1.031     0.1247  1.37  2494      0.00340  +1.9%           -3.8%
+#   5.97   1.085     0.1309  1.37  2619      0.00329  -0.2%           -5.7%
+#   9.97   1.142     0.1378  1.37  2755      0.00324  -0.6%           -6.0%
 #
-# the momentum integral to 0.4%, U+ within 2.5% of the log law at y+ 96 and
-# 173, the shape factor 1.35. So the mismatch is the coarse mesh's, ten cells
+# the momentum integral to 1.6%, U+ within 2.8% of the log law at y+ 95 and
+# 171, the shape factor 1.37. So the mismatch is the coarse mesh's, ten cells
 # across the layer, and twenty need no matching point off the wall.
 #
 # THE COMPRESSIBLE LAYER. The same layer in a gas at Mach 0.3 and 2, in units
@@ -70,14 +70,14 @@
 # friction and Re_theta are taken through van Driest's second transformation
 # to the incompressible relations, the adiabatic wall at the recovery
 # temperature, r = 0.89. Measured on 96 x 32 x 24 on the cluster, to t = 250
-# averaged from 100, 22 and 75 minutes on sixteen threads:
+# averaged from 100, 19 and 73 minutes on sixteen threads:
 #
-#   Mach  Re_theta     transformed  C_f, transformed  Coles-Fernholz  momentum integral
-#   2     1899 - 2099  1262 - 1395  0.00354 - 0.00352  -8.6% to -7.1%  +2.9%
-#   0.3   2639 - 2786  2639 - 2786  0.00236 - 0.00231  -28.2% to -29.2%  -21.4%
+#   Mach  Re_theta     transformed  C_f, transformed  Coles-Fernholz    momentum integral
+#   2     1900 - 2080  1262 - 1382  0.00340 - 0.00337  -12.2% to -11.2%  -5.7%
+#   0.3   2616 - 2795  2616 - 2795  0.00240 - 0.00233  -27.4% to -28.4%  -6.3%
 #
-# At Mach 2 the layer holds the momentum integral and its transformed skin
-# friction is 7% to 9% below the relation's. At Mach 0.3 its resolved
+# Both hold the momentum integral to 6%. At Mach 2 the transformed skin
+# friction is 11% to 12% below the relation's. At Mach 0.3 its resolved
 # turbulence is weak, the largest velocity across the layer 0.05 to 0.06 of
 # the stream's against 0.1 to 0.13 at Mach 2 and 0.2 to 0.4 under PISO on the
 # same mesh, and its profile tends to a laminar one's shape, theta 0.13 of
@@ -92,20 +92,21 @@
 # pressure. On 96 x 32 x 24 under the raised limit the exit's default share of
 # the transverse terms gave way in the wall's cells beside it at t = 22, and
 # the top 'Pressure' opening let a disturbance grow from its cells from
-# t = 110, at a limit of 1 failing at t = 130. The rows above ran before the
-# recycling held the inflow's free stream at the stated one; under the
-# non-reflecting top, unheld, the free stream rose 3% to 6% by t = 250.
-# Measured on the cluster, 113 and 90 minutes on sixteen and more threads:
+# t = 110, at a limit of 1 failing at t = 130. In every row the recycling
+# holds the inflow's free stream at the stated one, which under the
+# non-reflecting top, unheld, rose 3% to 6% by t = 250. Measured on the
+# cluster, 113 and 90 minutes on sixteen and more threads:
 #
 #   Mach  limit  Re_theta     C_f                Coles-Fernholz    momentum integral
 #   0.3   0.5    2513 - 2677  0.00259 - 0.00257  -22.4% to -21.6%  -19.4%
-#   0.3   1      2307 - 2456  0.00247 - 0.00246  -27.3% to -26.3%  -22.8%
+#   0.3   1      2306 - 2455  0.00247 - 0.00246  -27.3% to -26.3%  -22.8%
 #
-# the limit of 0.5 six points nearer the relation than the default, theta
-# still 0.12 of delta_99, and the limit of 1, the seventh row, five points
-# further: the two rows differ in the limit alone, so the flux's dissipation
-# is not what holds the skin friction low at Mach 0.3, whose momentum
-# integral is about 20% off in every row where Mach 2's and PISO's hold.
+# the limit of 0.5 five to seven points nearer the relation than the default,
+# theta still 0.12 of delta_99, and the limit of 1, the seventh row, five
+# points further: the two rows differ in the limit alone, so the flux's
+# dissipation is not what holds the skin friction low at Mach 0.3. Under
+# these openings the momentum integral is 19% and 23% off, where the fourth
+# row's, under the default ones, holds to 6%.
 #
 # The default run starts the layer on 96 x 32 x 24 and runs to t = 10, about
 # four minutes on six threads;
@@ -162,12 +163,10 @@ function layer(N; ReD = 20000.0, tAverage = Inf, tEnd, report = 5.0, wall = Obli
   nu    = 1 / ReD
   law   = Oblique.momentumLaw(wall)
 
-  sums = zeros(N[1], N[2]); shear = zeros(N[1]); samples = Ref(0)
+  avg   = Oblique.RunningAverage([Oblique.VelocityField()]; start = tAverage, every = 10)
+  shear = zeros(N[1]); samples = Ref(0)
   sample = function (integ, n)
     integ.t >= tAverage || return
-    for (k, c) in enumerate(own)
-      sums[ij[k]...] += integ.U[c, 1]
-    end
     for (k, (f, c)) in enumerate(faces)
       u  = [integ.U[c, 1], integ.U[c, 3]]
       Ut = sqrt(u' * u)
@@ -184,7 +183,8 @@ function layer(N; ReD = 20000.0, tAverage = Inf, tEnd, report = 5.0, wall = Obli
   end
   integ = Oblique.init(problem, SCHEME, grid; ws = Oblique.Workspace(90 * max(grid.nCells, grid.nFaces)),
                    exec = execBackend(), control = Oblique.StepControl(cfl = 0.5),
-                   callbacks = (rec, Oblique.Callback(Oblique.EveryStep(10), sample), Oblique.Callback(Oblique.EveryTime(report), progress)))
+                   callbacks = (rec, avg, Oblique.Callback(Oblique.EveryStep(10), sample),
+                                Oblique.Callback(Oblique.EveryTime(report), progress)))
   noise = Oblique.TurbulentVelocity(k -> k^4 * exp(-2 * (k / 3)^2); lengths = BOX, kmax = 6, seed = 7)
   fill!(integ.U, 0.0)
   for c in own
@@ -198,8 +198,16 @@ function layer(N; ReD = 20000.0, tAverage = Inf, tEnd, report = 5.0, wall = Obli
   Oblique.sync!(integ)
   t0 = time()
   Oblique.solve!(integ, tEnd)
+  Uplane = zeros(N[1], N[2])
+  if avg.weight > 0
+    mU = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField()))
+    for (k, c) in enumerate(own)
+      Uplane[ij[k]...] += mU[c, 1]
+    end
+    Uplane ./= N[3]
+  end
   m = max(samples[], 1)
-  return (; ReD, N, xs, ys, U = sums ./ (m * N[3]), tau = shear ./ (m * N[3]), samples = samples[],
+  return (; ReD, N, xs, ys, U = Uplane, tau = shear ./ (m * N[3]), samples = samples[],
           steps = integ.step, seconds = time() - t0)
 end
 
@@ -281,13 +289,11 @@ function compressibleLayer(N, M; ReD = 20000.0, tAverage = Inf, tEnd, report = 5
   faces = [(group.bface[b], group.bcell[b]) for b = 1:group.nf if Oblique.isOwned(grid, group.bcell[b])]
   faceI = [iOf[Oblique.cellCentroid(grid, c)[1]] for (f, c) in faces]
 
-  sums = zeros(N[1], N[2], 2); shear = zeros(N[1]); samples = Ref(0)
+  avg   = Oblique.RunningAverage([Oblique.ConservedField(Lay.irhou[1]), Oblique.VelocityField()];
+                                 start = tAverage, every = 10)
+  shear = zeros(N[1]); samples = Ref(0)
   sample = function (integ, n)
     integ.t >= tAverage || return
-    for (k, c) in enumerate(own)
-      sums[ij[k]..., 1] += integ.U[c, Lay.irhou[1]]
-      sums[ij[k]..., 2] += integ.V[c, Lay.iu[1]]
-    end
     for (k, (f, c)) in enumerate(faces)
       v  = Oblique.SmallVec(Tuple(integ.V[c, :]))
       u  = [v[Lay.iu[1]], v[Lay.iu[3]]]
@@ -305,7 +311,8 @@ function compressibleLayer(N, M; ReD = 20000.0, tAverage = Inf, tEnd, report = 5
   end
   integ = Oblique.init(problem, scheme, grid; ws = Oblique.Workspace(200 * max(grid.nCells, grid.nFaces)),
                    exec = execBackend(), control = Oblique.StepControl(cfl = 0.5),
-                   callbacks = (rec, Oblique.Callback(Oblique.EveryStep(10), sample), Oblique.Callback(Oblique.EveryTime(report), progress)))
+                   callbacks = (rec, avg, Oblique.Callback(Oblique.EveryStep(10), sample),
+                                Oblique.Callback(Oblique.EveryTime(report), progress)))
   noise = Oblique.TurbulentVelocity(k -> k^4 * exp(-2 * (k / 3)^2); lengths = BOX, kmax = 6, seed = 7)
   fill!(integ.U, 0.0)
   for c in own
@@ -319,9 +326,19 @@ function compressibleLayer(N, M; ReD = 20000.0, tAverage = Inf, tEnd, report = 5
   Oblique.sync!(integ)
   t0 = time()
   Oblique.solve!(integ, tEnd)
+  rhoUplane = zeros(N[1], N[2]); Uplane = zeros(N[1], N[2])
+  if avg.weight > 0
+    mRhoU = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.ConservedField(Lay.irhou[1])))
+    mU    = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField()))
+    for (k, c) in enumerate(own)
+      rhoUplane[ij[k]...] += mRhoU[c]
+      Uplane[ij[k]...]    += mU[c, 1]
+    end
+    rhoUplane ./= N[3]; Uplane ./= N[3]
+  end
   m = max(samples[], 1)
   Taw = Tinf * (1 + RECOVERY * (gamma - 1) / 2 * M^2)
-  return (; ReD, N, M, xs, ys, rhoU = sums[:, :, 1] ./ (m * N[3]), U = sums[:, :, 2] ./ (m * N[3]),
+  return (; ReD, N, M, xs, ys, rhoU = rhoUplane, U = Uplane,
           tau = shear ./ (m * N[3]), samples = samples[], Tinf, Taw,
           muRatio = (Taw / Tinf)^0.76, steps = integ.step, seconds = time() - t0)
 end

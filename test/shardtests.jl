@@ -50,7 +50,7 @@ const COST = Dict(
   "output" => 38, "restart" => 26, "turbulence" => 27, "mechanisms" => 22, "mixture" => 9,
   "kineticTheory" => 13, "kinetics" => 18, "kineticsFlow" => 173, "reactor" => 135,
   "frozenMixture" => 143, "mixtureTransport" => 166, "thermallyPerfect" => 134, "doubleFlux" => 179,
-  "integrator" => 17, "split" => 93, "detonation" => 90, "reviewFixes" => 6)
+  "integrator" => 17, "fields" => 142, "split" => 93, "detonation" => 90, "reviewFixes" => 6)
 
 cost(name) = get(COST, name, 60)
 

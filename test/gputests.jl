@@ -516,6 +516,14 @@ constantTOn!(g) = for k in keys(g.boundaryGroup)
   Oblique.setBC!(g, k, Oblique.FixedValue(300.0))
 end
 
+# Walls that conduct through a notional solid, one to a held temperature and
+# one to a far field, each face's weights its own.
+function conjugateOn!(g)
+  constantTOn!(g)
+  Oblique.setBC!(g, :left, Oblique.ConjugateWall(thickness = 0.05, conductivity = 2.0, temperature = 280.0))
+  Oblique.setBC!(g, :right, Oblique.ConjugateWall(thickness = 0.02, conductivity = 0.5, h = 4.0, farField = 350.0))
+end
+
 function quadraticOn!(g)
   Oblique.setBC!(g, :left, QuadraticTemperature(300.0))
   for k in keys(g.boundaryGroup)
@@ -1141,6 +1149,34 @@ bothWays("Navier-Stokes, cut cells, no-slip body"; tEnd = 1.0e-6) do exec
   end
   return g, blastOn!(runOn(VISCOUS, Oblique.MUSCLHancock(), g, exec);
                      centre = (0.15, 0.15), radius = 0.1)
+end
+
+# Walls that conduct through a notional solid, the wall's temperature from the
+# balance at each face, Sutherland's conductivity taken at it by passes.
+const SUTHERLAND_VISCOUS = Oblique.Problem(
+  Oblique.NavierStokes(dim = 2, thermo = Oblique.IdealGas(Cp = 1000.0, gamma = 1.4),
+                       transport = Oblique.NewtonianFluid(law = Oblique.Sutherland(), Pr = 0.7)),
+  VISCOUS.space)
+
+bothWays("Navier-Stokes, CartesianGrid, conjugate walls"; ulps = STEPS_ULPS) do exec
+  g = Oblique.CartesianGrid([16, 12], [0.0, 0.0], [1.0, 1.0])
+  for k in keys(g.boundaryGroup)
+    Oblique.setBC!(g, k, k == :top ? Oblique.NoSlipWall(velocity = [50.0, 0.0]) :
+                         Oblique.NoSlipWall(temperature = Oblique.ConjugateWall(thickness = 1.0e-3, conductivity = 0.05,
+                                                                                h = 30.0, farField = 350.0)))
+  end
+  return g, blastOn!(runOn(SUTHERLAND_VISCOUS, Oblique.MUSCLHancock(), g, exec))
+end
+
+bothWays("Navier-Stokes, CartesianGrid, conjugate modelled walls"; ulps = STEPS_ULPS) do exec
+  g = Oblique.CartesianGrid([16, 12], [0.0, 0.0], [1.0, 1.0])
+  w = Oblique.ConjugateWall(thickness = 1.0e-3, conductivity = 0.05, temperature = 320.0)
+  for k in keys(g.boundaryGroup)
+    Oblique.setBC!(g, k, k == :top    ? Oblique.NoSlipWall(velocity = [50.0, 0.0], model = Oblique.WallFunction()) :
+                         k == :bottom ? Oblique.NoSlipWall(temperature = w, model = Oblique.EquilibriumWall()) :
+                                        Oblique.NoSlipWall(temperature = w, model = Oblique.WallFunction()))
+  end
+  return g, blastOn!(runOn(SUTHERLAND_VISCOUS, Oblique.MUSCLHancock(), g, exec))
 end
 
 # A wall model: each modelled wall face's shear and heat flux from the law of
@@ -1938,6 +1974,118 @@ guarded("PISO, the channel, a running average") do
   reportRun("PISO, the channel, a running average",
             (max(worst, maximum(abs, AB .- AA)), max(scale, maximum(abs, AA))), tA, tB; ulps = PISO_ULPS)
 end
+
+# Field-based RunningAverage, statistic fields, gradients and velocity-gradient
+# fields on the 3D channel with WALE, evaluated on the device.
+channelFieldAverage() = Oblique.RunningAverage(
+  [Oblique.DensityField(), Oblique.VelocityField(), Oblique.PressureField(),
+   Oblique.EddyViscosityField()];
+  products = [(Oblique.VelocityField(), Oblique.VelocityField()),
+              (Oblique.DensityField(), Oblique.VelocityField())],
+  every = 2)
+guarded("PISO, the channel, field RunningAverage, gradients and statistics") do
+  gA, iA = channel3DOn(CPU; callbacks = (channelFieldAverage(),))
+  gB, iB = channel3DOn(GPU; callbacks = (channelFieldAverage(),))
+  tA = Oblique.solve!(iA, 0.1)
+  tB = Oblique.solve!(iB, 0.1)
+  avgA, avgB = iA.callbacks[1], iB.callbacks[1]
+  worst, scale = worstOf(gA, iA, gB, iB)
+  AA, AB = Oblique.average(avgA), Oblique.average(avgB)
+  worst = max(worst, maximum(abs, AB .- AA))
+  scale = max(scale, maximum(abs, AA))
+  statFields = (
+    (Oblique.MeanField(avgA, Oblique.VelocityField()), Oblique.MeanField(avgB, Oblique.VelocityField())),
+    (Oblique.RMSField(avgA, Oblique.VelocityField()), Oblique.RMSField(avgB, Oblique.VelocityField())),
+    (Oblique.CovarianceField(avgA, Oblique.VelocityField(), Oblique.VelocityField()),
+     Oblique.CovarianceField(avgB, Oblique.VelocityField(), Oblique.VelocityField())),
+    (Oblique.ProductMeanField(avgA, Oblique.VelocityField(), Oblique.VelocityField()),
+     Oblique.ProductMeanField(avgB, Oblique.VelocityField(), Oblique.VelocityField())),
+    (Oblique.FavreMeanField(avgA, Oblique.VelocityField()), Oblique.FavreMeanField(avgB, Oblique.VelocityField())),
+    (Oblique.GradientField(Oblique.MeanField(avgA, Oblique.VelocityField())),
+     Oblique.GradientField(Oblique.MeanField(avgB, Oblique.VelocityField()))),
+    (Oblique.VorticityField(), Oblique.VorticityField()),
+    (Oblique.QCriterionField(), Oblique.QCriterionField()),
+    (Oblique.DilatationField(), Oblique.DilatationField()),
+  )
+  for (fA, fB) in statFields
+    vA = Oblique.evaluateField(iA, fA)
+    vB = Oblique.evaluateField(iB, fB)
+    worst = max(worst, maximum(abs, vB .- vA))
+    scale = max(scale, maximum(abs, vA))
+  end
+  reportRun("PISO, the channel, field RunningAverage, gradients and statistics",
+            (worst, scale), tA, tB; ulps = PISO_ULPS)
+end
+
+# Compressible flow with Smagorinsky subgrid: predefined fields, CellField,
+# GradientField, RunningAverage of gradients and statistic fields on device.
+guarded("CartesianGrid, compressible fields, gradients and RunningAverage") do
+  tr   = Oblique.NewtonianFluid(law = Oblique.Sutherland(), Pr = 0.72, subgrid = Oblique.Smagorinsky())
+  phys = Oblique.NavierStokes(dim = 2, thermo = Oblique.IdealGas(Cp = 1000.0, gamma = 1.4), transport = tr)
+  sp   = Oblique.FiniteVolume(flux = Oblique.RoeFlux(),
+                              reconstruction = Oblique.BarthJespersen(),
+                              gradient = Oblique.LeastSquares(Oblique.WideNeighbours()),
+                              faceGradient = Oblique.Corrected())
+  prob = Oblique.Problem(phys, sp)
+  L    = Oblique.layout(phys)
+  makeAvg() = Oblique.RunningAverage(
+    [Oblique.DensityField(), Oblique.VelocityField(), Oblique.TemperatureField(),
+     Oblique.GradientField(Oblique.VelocityField())];
+    products = [(Oblique.DensityField(), Oblique.VelocityField()),
+                (Oblique.VelocityField(), Oblique.VelocityField())],
+    every = 2)
+  function build(exec)
+    g = Oblique.CartesianGrid([12, 10], [0.0, 0.0], [1.0, 0.8]; periodic = (true, true))
+    integ = runOn(prob, Oblique.EulerExplicit(), g, exec;
+                  control = Oblique.StepControl(cfl = 0.2), callbacks = (makeAvg(),))
+    Uh = zeros(eltype(integ.U), g.nCells, Oblique.nVars(phys))
+    for c = 1 : g.nCells
+      x = Oblique.cellCentroid(g, c)
+      Oblique.setConservedFromPrimitive!(phys, Uh, c, 1.0 + 0.1 * sin(2pi * x[1]),
+                                         [50.0 + 15.0 * sin(2pi * x[2]), -20.0 + 10.0 * cos(2pi * x[1])],
+                                         300.0 + 30.0 * cos(2pi * x[1]), Float64[])
+    end
+    copyto!(integ.U, Uh)
+    Oblique.sync!(integ)
+    return g, integ
+  end
+  gA, iA = build(CPU)
+  gB, iB = build(GPU)
+  for _ = 1 : 4
+    Oblique.step!(iA); Oblique.step!(iB)
+  end
+  Oblique.sync!(iA); Oblique.sync!(iB)
+  avgA, avgB = iA.callbacks[1], iB.callbacks[1]
+  worst, scale = worstOf(gA, iA, gB, iB)
+  ke = Oblique.CellField("KE", (u, v) -> v[L.iu2] / 2)
+  for (fA, fB) in (
+      (Oblique.DensityField(), Oblique.DensityField()),
+      (Oblique.VelocityField(), Oblique.VelocityField()),
+      (Oblique.PressureField(), Oblique.PressureField()),
+      (Oblique.TemperatureField(), Oblique.TemperatureField()),
+      (Oblique.MachField(), Oblique.MachField()),
+      (Oblique.EddyViscosityField(), Oblique.EddyViscosityField()),
+      (ke, ke),
+      (Oblique.VorticityField(), Oblique.VorticityField()),
+      (Oblique.QCriterionField(), Oblique.QCriterionField()),
+      (Oblique.DilatationField(), Oblique.DilatationField()),
+      (Oblique.MeanField(avgA, Oblique.VelocityField()), Oblique.MeanField(avgB, Oblique.VelocityField())),
+      (Oblique.RMSField(avgA, Oblique.VelocityField()), Oblique.RMSField(avgB, Oblique.VelocityField())),
+      (Oblique.ProductMeanField(avgA, Oblique.VelocityField(), Oblique.VelocityField()),
+       Oblique.ProductMeanField(avgB, Oblique.VelocityField(), Oblique.VelocityField())),
+      (Oblique.FavreMeanField(avgA, Oblique.VelocityField()), Oblique.FavreMeanField(avgB, Oblique.VelocityField())),
+      (Oblique.GradientField(Oblique.MeanField(avgA, Oblique.VelocityField())),
+       Oblique.GradientField(Oblique.MeanField(avgB, Oblique.VelocityField()))),
+      (Oblique.MeanField(avgA, Oblique.GradientField(Oblique.VelocityField())),
+       Oblique.MeanField(avgB, Oblique.GradientField(Oblique.VelocityField()))))
+    vA = Oblique.evaluateField(iA, fA)
+    vB = Oblique.evaluateField(iB, fB)
+    worst = max(worst, maximum(abs, vB .- vA))
+    scale = max(scale, maximum(abs, vA))
+  end
+  reportRun("CartesianGrid, compressible fields, gradients and RunningAverage",
+            (worst, scale), iA.t, iB.t)
+end
 bothWays("PISO, UnstructGrid, Central"; tEnd = 0.1, ulps = PISO_ULPS) do exec
   g = skewedGrid()
   return g, cavityOn(g, exec; fg = Oblique.Corrected(), convection = Oblique.Central())
@@ -2729,6 +2877,11 @@ for (name, scheme, tEnd, tol, attach!) in
      ("Crank-Nicolson, Jacobi", Oblique.CrankNicolson(Oblique.Jacobi(nSweeps = 30)),
                                                                  2.5e-1, 0.0,
       constantTOn!),
+     ("explicit, conjugate walls",        Oblique.EulerExplicit(),                   1.0e-2, 0.0,
+      conjugateOn!),
+     ("implicit, Jacobi, conjugate walls", Oblique.ImplicitEuler(Oblique.Jacobi(nSweeps = 30)),
+                                                                 2.5e-1, 0.0,
+      conjugateOn!),
      # The same case with a MULTI-POINT ghost relation on one side: the
      # widened form has to compile for a device and give the serial answer, and
      # a relation of arity one cannot show that.
@@ -2826,6 +2979,62 @@ guarded("2 ranks, MUSCLHancock + Roe") do
           maximum(k -> maximum(abs, a[k] .- b[k]), keys(a); init = 0.0) : Inf
   scale = maximum(k -> maximum(abs, a[k]), keys(a); init = 0.0)
   report("2 ranks, MUSCLHancock + Roe", (worst, scale))
+end
+
+# The reaction shared across two ranks: a hot kernel in the first rank's part,
+# so each half the first sends cells to the second, packed by a kernel, staged
+# through the host, integrated on the second's device after its own and sent
+# back; serial's answer on the CPU backend bit for bit.
+guarded("2 ranks, Strang, the reaction shared") do
+  N, x0, x1 = [12, 12], [0.0, 0.0], [0.1, 0.1]
+  physics = Oblique.Euler(dim = 2, thermo = Oblique.IdealGasMixture(LI_GAS_MECH), source = Oblique.Kinetics(LI_GAS_MECH))
+  problem = Oblique.Problem(physics, Oblique.FiniteVolume(flux = Oblique.HLLCFlux(), reconstruction = Oblique.BarthJespersen(),
+                                                  gradient = Oblique.LeastSquares(Oblique.WideNeighbours()),
+                                                  reconstructVars = Oblique.PrimitiveVars()))
+  scheme = Oblique.Strang(Oblique.SSPRK3(); sharing = Oblique.ShareCells(tolerance = 0.0))
+  Y = Oblique.composition(LI_GAS_MECH; X = ["H2" => 2.0, "O2" => 1.0, "N2" => 3.76])
+  function ranksOn(exec)
+    dec = Oblique.CartesianDecomposition(N, x0, x1; nRanks = 2, procs = (2,1), haloDepth = Oblique.haloDepth(problem, scheme))
+    grids, world = Oblique.loopbackGrids(dec)
+    integs = map(grids) do g
+      wallsOn!(g)
+      integ = Oblique.init(problem, scheme, g; ws = arenaFor(exec, 2000 * g.nFaces),
+                       control = Oblique.StepControl(cfl = 0.4), exec = exec)
+      U = zeros(Float64, size(integ.U)...)
+      for c = 1:g.nCells
+        x = Oblique.cellCentroid(g, c)
+        T = 1000.0 + 1200.0 * exp(-sum(abs2, x .- [0.02, 0.05]) / 0.02^2)
+        rho = 101325.0 / (Oblique.gasConstant(physics.thermo; Y = Oblique.SmallVec(Tuple(Y))) * T)
+        Oblique.setConservedFromPrimitive!(physics, U, c, rho, [0.0, 0.0], T, Y)
+      end
+      copyto!(integ.U, U)
+      integ
+    end
+    moved = zeros(Int, 2)
+    Oblique.lockstep(world) do r
+      Oblique.sync!(integs[r])
+      for _ = 1:7
+        Oblique.step!(integs[r])
+      end
+      share = Oblique.shareCells(scheme.sharing, grids[r], integs[r].data.cache.firstCost)
+      moved[r] = share === nothing ? 0 : Oblique.nSent(share)
+      Oblique.step!(integs[r])
+    end
+    out = Dict{Int64,Vector{Float64}}()
+    for (g, integ) in zip(grids, integs)
+      U = Array(integ.U)
+      for c = 1:g.nCells
+        Oblique.isOwned(g, c) && (out[Oblique.domainCellId(g, c)] = U[c, :])
+      end
+    end
+    return out, sum(moved)
+  end
+  (a, movedA), (b, movedB) = ranksOn(CPU), ranksOn(GPU)
+  worst = keys(a) == keys(b) ?
+          maximum(k -> maximum(abs, a[k] .- b[k]), keys(a); init = 0.0) : Inf
+  scale = maximum(k -> maximum(abs, a[k]), keys(a); init = 0.0)
+  report("2 ranks, Strang, the reaction shared", (worst, scale), string("   cells moved ", movedB);
+         tol = DEVICE ? 1.0e-6 : 0.0, alsoOk = movedA > 0 && movedB > 0)
 end
 
 # A regrid on each rank's device, decided on the host's copies: the cells the

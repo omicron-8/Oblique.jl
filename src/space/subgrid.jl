@@ -215,21 +215,6 @@ end
 
 subgridHint(problem) = "give its transport model one, as in NewtonianFluid(...; subgrid = Smagorinsky())"
 
-# The dynamic eddy viscosity of every owned cell from the state as it stands, a
-# host vector, zero elsewhere.
-function eddyViscosityField(problem, hostGrid::Grid, U, V, ws, exec)
-  model = stressModel(problem)
-  sgs   = subgridModel(model)
-  sgs isa NoSubgrid &&
-    error("eddyViscosity: the run's physics carries no subgrid model; ", subgridHint(problem), ".")
-  m     = mark!(ws)
-  owned = ownedMask(hostGrid, exec)
-  G     = stressGradients!(problem, hostGrid, U, V, subgridGradientCells(sgs, hostGrid, exec), ws, exec)
-  E     = Array(eddyViscosity!(sgs, model, problem.physics, hostGrid, U, V, G, owned, ws, exec))
-  release!(ws, m)
-  return onlyOwned!(E, hostGrid)
-end
-
 # A host array over the cells with every cell's row but the owned ones' zero.
 function onlyOwned!(E, hostGrid::Grid)
   for c = 1 : hostGrid.nCells

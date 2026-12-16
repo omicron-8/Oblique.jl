@@ -211,11 +211,8 @@ end
 row("Re 1000, tree 5/6", 1000, cavity(refinedTree(5); Re = 1000, faceGradient = Oblique.Corrected())...)
 
 # The last box run, for ParaView.
-let integ = lastRun, nc = lastRun.grid.nCells, L = Oblique.layout(lastRun.physics)
-  Oblique.outputVTK(integ.grid, 0, "outLidCavity2D",
-                [(var = view(integ.U, 1:nc, L.iP), name = "Pressure[Pa]")],
-                [(var = view(integ.U, 1:nc, L.iu), name = "Velocity[m/s]")])
-end
+Oblique.outputVTK(lastRun, 0, "outLidCavity2D",
+                  ["Pressure[Pa]" => Oblique.PressureField(), "Velocity[m/s]" => Oblique.VelocityField()])
 
 ## The resolution study at Re 1000, against Botella & Peyret.
 if !STUDIES

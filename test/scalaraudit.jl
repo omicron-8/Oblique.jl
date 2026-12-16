@@ -697,6 +697,13 @@ phase("three steps, PISO, a running average", 0; wholeCopies = 0) do lg
              callbacks = (Oblique.RunningAverage([1, 2]; products = [(1, 1), (1, 2)]),))
 end
 
+phase("three steps, PISO, a running average of fields", 0; wholeCopies = 0) do lg
+  pisoCavity(Oblique.CartesianGrid([10, 10], [0.0, 0.0], [1.0, 1.0]), lg, pisoJacobi();
+             callbacks = (Oblique.RunningAverage(
+                            [Oblique.VelocityField(), Oblique.PressureField()];
+                            products = [(Oblique.VelocityField(), Oblique.VelocityField())]),))
+end
+
 phase("three steps, PISO, BiCGStab, BDF2", 0) do lg
   krylov = Oblique.PISO(timeDerivative = Oblique.BDF2(),
                     momentumSolver = Oblique.BiCGStab(preconditioner = Oblique.Jacobi(), tol = 1e-4,

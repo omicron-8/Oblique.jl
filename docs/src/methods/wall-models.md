@@ -195,19 +195,20 @@ restart and read back with it.
   ``B_q`` ``-0.051`` against ``-0.049``, ``T_c / T_w`` 1.387 against 1.378 and
   ``\rho_w / \rho_b`` 1.383 against 1.355.
 - **The boundary layer** (`boundary_layer_3D.jl`): at ``Re_\delta = 20000``,
-  ``Re_\theta`` 2054 to 2381, under PISO on 96 x 32 x 24 the momentum integral
-  holds, ``d\theta/dx`` 3.8% from ``C_f/2``; the mean profile is within 3% of
-  the log law; the skin friction is 14% to 16% above Coles and Fernholz's
+  ``Re_\theta`` 2092 to 2407, under PISO on 96 x 32 x 24 the momentum integral
+  holds, ``d\theta/dx`` 0.9% from ``C_f/2``; the mean profile is within 4.4% of
+  the log law; the skin friction is 13% to 15% above Coles and Fernholz's
   relation, ``C_f = 2 (\ln(Re_\theta)/0.384 + 4.127)^{-2}``, and the shape factor
   1.25: the log-layer mismatch of a law matched at the first cell, whose
   velocity the outer flow's LES makes too fast [KawaiLarsson2012](@cite). On
   a span twice as fine it grows, 18% to 22%; on 192 x 64 x 48, twice as fine
   along the stream and across the layer, twenty cells across it, it is gone,
-  the skin friction 1.8% to 5.0% above Coles and Fernholz's at ``Re_\theta``
-  2445 to 2719, the momentum integral to 0.4% and the shape factor 1.35. At
-  Mach 2, through van Driest's second transformation, the skin friction is 7%
-  to 9% below Coles and Fernholz's and the momentum integral holds to 2.9%.
-  At Mach 0.3 on the same mesh the skin friction is 22% to 29% below Coles
-  and Fernholz's and the momentum integral about 20% off, which neither
-  raising HLLC-LM's Mach limit to 0.5 or 1, a non-reflecting top nor holding
-  the recycled free stream closes: the cause is not yet known.
+  the skin friction from 1.9% above to 0.6% below Coles and Fernholz's at
+  ``Re_\theta`` 2494 to 2755, the momentum integral to 1.6% and the shape
+  factor 1.37. At Mach 2, through van Driest's second transformation, the skin
+  friction is 11% to 12% below Coles and Fernholz's and the momentum integral
+  holds to 5.7%. At Mach 0.3 on the same mesh the skin friction is 27% to 28%
+  below Coles and Fernholz's, the momentum integral holding to 6.3%; raising
+  HLLC-LM's Mach limit to 0.5 or 1 under non-reflecting openings at the top
+  and the exit brings it to 22% and 27% below, but the momentum integral there
+  is about 20% off. Why the skin friction is low at Mach 0.3 is not yet known.

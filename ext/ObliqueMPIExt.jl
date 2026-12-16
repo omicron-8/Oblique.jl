@@ -52,10 +52,23 @@ function Oblique.allToAll(c::Oblique.MPIComm, send::Vector{Vector{T}}) where {T}
   sendCounts = Cint[length(m) for m in send]
   recvCounts = MPI.Alltoall(MPI.UBuffer(sendCounts, 1), c.comm)
   recv = Vector{T}(undef, sum(recvCounts))
-  MPI.Alltoallv!(MPI.VBuffer(reduce(vcat, send; init = T[]), sendCounts),
+  MPI.Alltoallv!(MPI.VBuffer(reduce(vcat, send), sendCounts),
                  MPI.VBuffer(recv, recvCounts), c.comm)
   last = cumsum(recvCounts)
   return [recv[last[r] - recvCounts[r] + 1 : last[r]] for r in eachindex(recvCounts)]
+end
+
+# Every rank's values to every rank from the caller's buffers, a device's
+# through host copies where MPI cannot read the device.
+function Oblique.allToAll!(c::Oblique.MPIComm, recv::AbstractVector, recvCounts, send::AbstractVector, sendCounts)
+  if Oblique.stagesThroughHost(send) || Oblique.stagesThroughHost(recv)
+    host = Vector{eltype(recv)}(undef, length(recv))
+    MPI.Alltoallv!(MPI.VBuffer(Array(send), sendCounts), MPI.VBuffer(host, recvCounts), c.comm)
+    copyto!(recv, host)
+  else
+    MPI.Alltoallv!(MPI.VBuffer(send, sendCounts), MPI.VBuffer(recv, recvCounts), c.comm)
+  end
+  return recv
 end
 
 # Memory MPI can address directly: an 'Array', or a contiguous view of one.

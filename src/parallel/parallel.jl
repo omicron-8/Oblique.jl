@@ -42,6 +42,29 @@ This process's rank, from 0.
 # s - 1, of any length, and the answer's r-th entry what rank r - 1 sent it.
 allToAll(::SerialComm, send::Vector{Vector{T}}) where {T} = [copy(send[1])]
 
+# The same in buffers the caller holds: 'send' this rank's messages one after
+# another, 'sendCounts[s]' values for rank s - 1, and 'recv' every sender's in
+# rank order, 'recvCounts[r]' values from rank r - 1, which the caller knows. A
+# collective. Here through 'allToAll', a message a rank; MPI's exchanges the
+# buffers themselves, so a run under it allocates nothing for what it sends.
+function allToAll!(comm::Communicator, recv::AbstractVector, recvCounts, send::AbstractVector, sendCounts)
+  messages = Vector{Vector{eltype(send)}}(undef, length(sendCounts))
+  first = 0
+  for s in eachindex(sendCounts)
+    messages[s] = Array(view(send, first + 1 : first + sendCounts[s]))
+    first += sendCounts[s]
+  end
+  got = allToAll(comm, messages)
+  first = 0
+  for r in eachindex(recvCounts)
+    length(got[r]) == recvCounts[r] ||
+      error("allToAll!: rank ", r - 1, " sent ", length(got[r]), " values where ", recvCounts[r], " were expected.")
+    copyto!(view(recv, first + 1 : first + recvCounts[r]), got[r])
+    first += recvCounts[r]
+  end
+  return recv
+end
+
 
 # Local send and receive indices built once by matching global ids.
 struct HaloNeighbour

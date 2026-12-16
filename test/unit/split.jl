@@ -208,6 +208,45 @@ end
 end
 
 # ---------------------------------------------------------------------------
+# The reaction shared across ranks. A hot kernel in one rank's part of a box
+# ten centimetres wide costs that rank three times the substeps of another, so
+# under 'ShareCells' the ranks above the mean send cells to those below each
+# half, the step before the last among them. Every owned cell, its last
+# substep and the substeps it took are serial's bit for bit, at two and three
+# ranks, and under 'KeepCells', which moves nothing. How the ranks share is
+# left out of a restart's signature.
+@asfunction @testset "The reaction shared across ranks" begin
+  hot(x) = 1000.0 + 1200.0 * exp(-sum(abs2, x .- [0.02, 0.05]) / 0.02^2)
+  dec(nRanks) = Oblique.CartesianDecomposition([12, 12], [0.0, 0.0], [0.1, 0.1]; nRanks = nRanks, procs = (nRanks, 1),
+                                               haloDepth = 2)
+  cellState(run, c) = (run.U[c, :], run.data.cache.substep[c], run.data.cache.firstCost[c], run.data.cache.secondCost[c])
+  one = splitRun(Oblique.Strang(Oblique.SSPRK3()), Oblique.partitionedGrid(dec(1), 0); Tof = hot)
+  for _ = 1:8
+    Oblique.step!(one)
+  end
+  ref = Dict(Oblique.globalCellId(one.grid, c) => cellState(one, c) for c in Oblique.ownedCells(one.grid))
+  @test maximum(one.data.cache.secondCost) >= 3
+  for (nRanks, sharing) in ((2, Oblique.ShareCells()), (3, Oblique.ShareCells(tolerance = 0.0)), (2, Oblique.KeepCells()))
+    grids, world = Oblique.loopbackGrids(dec(nRanks))
+    runs, moved = Vector{Any}(undef, nRanks), zeros(Int, nRanks)
+    Oblique.lockstep(world) do r
+      runs[r] = splitRun(Oblique.Strang(Oblique.SSPRK3(); sharing = sharing), grids[r]; Tof = hot)
+      for _ = 1:7
+        Oblique.step!(runs[r])
+      end
+      share = Oblique.shareCells(sharing, grids[r], runs[r].data.cache.firstCost)
+      moved[r] = share === nothing ? 0 : Oblique.nSent(share)
+      Oblique.step!(runs[r])
+    end
+    @test all(cellState(runs[r], c) == ref[Oblique.globalCellId(g, c)] for (r, g) in enumerate(grids)
+              for c in Oblique.ownedCells(g))
+    @test (sum(moved) > 0) == (sharing isa Oblique.ShareCells)
+  end
+  @test Oblique.Strang(Oblique.SSPRK3()).sharing == Oblique.ShareCells()
+  @test Oblique.stableName(Oblique.Strang(Oblique.SSPRK3(); sharing = Oblique.KeepCells())) == "Strang{SSPRK3,Rodas5P}"
+end
+
+# ---------------------------------------------------------------------------
 # The split step could run on a device: its reaction's loop body and the inner
 # scheme's admissible in Float32 under 'CheckedExec', nothing on the host under
 # 'MirrorExec', serial's run. What it refuses: a source other than a

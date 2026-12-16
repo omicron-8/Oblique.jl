@@ -477,6 +477,69 @@ end
 end
 
 # ---------------------------------------------------------------------------
+# A pass's cells shared across ranks. The plan pairs the ranks above the mean
+# with those below in rank order, no rank both sending and receiving, and
+# leaves every rank at the mean; nothing within the tolerance or on one rank.
+# A sending rank keeps its first owned cells and sends its last; a balanced
+# run, or 'KeepCells', moves nothing; rows sent across arrive in rank order
+# and come back as they went.
+@asfunction @testset "Sharing a pass's cells across ranks" begin
+  @test Oblique.sharingPlan([10, 1, 1, 0], 0.05) == [(0, 1, 2.0), (0, 2, 2.0), (0, 3, 3.0)]
+  @test Oblique.sharingPlan([5, 1, 5, 1], 0.0) == [(0, 1, 2.0), (2, 3, 2.0)]
+  @test isempty(Oblique.sharingPlan([100, 104, 98, 98], 0.05))
+  @test !isempty(Oblique.sharingPlan([100, 104, 98, 98], 0.03))
+  @test isempty(Oblique.sharingPlan([7], 0.0))
+  @test isempty(Oblique.sharingPlan([3, 3, 3], 0.0))
+  loads = [17, 3, 9, 1, 12, 0, 8]
+  plan  = Oblique.sharingPlan(loads, 0.0)
+  @test isempty(intersect(Set(p[1] for p in plan), Set(p[2] for p in plan)))
+  @test all(0:length(loads)-1) do r
+    moved = sum((p[3] for p in plan if p[2] == r); init = 0.0) - sum((p[3] for p in plan if p[1] == r); init = 0.0)
+    isapprox(loads[r + 1] + moved, sum(loads) / length(loads); atol = 1e-12)
+  end
+  @test Oblique.ShareCells().tolerance == 0.05
+  @test_throws ErrorException Oblique.ShareCells(tolerance = -0.1)
+
+  serial = Oblique.CartesianGrid([4, 4], [0.0, 0.0], [1.0, 1.0])
+  @test Oblique.shareCells(Oblique.ShareCells(tolerance = 0.0), serial, rand(serial.nCells)) === nothing
+
+  dec = Oblique.CartesianDecomposition([8, 4], [0.0, 0.0], [1.0, 1.0]; nRanks = 2, procs = (2, 1), haloDepth = 1)
+  grids, world = Oblique.loopbackGrids(dec)
+  shares, even, rows = Vector{Any}(undef, 2), Vector{Any}(undef, 2), Vector{Any}(undef, 2)
+  Oblique.lockstep(world) do r
+    g = grids[r]
+    shares[r] = Oblique.shareCells(Oblique.ShareCells(), g, fill(r == 1 ? 4.0 : 1.0, g.nCells))
+    even[r]   = Oblique.shareCells(Oblique.ShareCells(), g, fill(2.0, g.nCells))
+    # Rank r - 1 sends r values to rank 0 and 3 - r to rank 1, each naming its
+    # sender, its receiver and its place, the counts first, as a share sends them,
+    # and the values back where they came from.
+    comm   = Oblique.communicator(g)
+    counts = [r, 3 - r]
+    sent   = [100.0 * r + 10.0 * d + i for d = 1:2 for i = 1:counts[d]]
+    from   = zeros(Int, 2)
+    Oblique.allToAll!(comm, from, [1, 1], counts, [1, 1])
+    got    = zeros(sum(from))
+    Oblique.allToAll!(comm, got, from, sent, counts)
+    back   = zeros(length(sent))
+    Oblique.allToAll!(comm, back, counts, got, from)
+    rows[r] = (got = got, from = from, back = back == sent)
+  end
+  owned = [Oblique.ownedCells(g) for g in grids]
+  # 64 and 16 against a mean of 40: rank 0 sends six cells of 4 to rank 1.
+  @test shares[1].last == owned[1][10] && shares[1].nKept == 10 && shares[1].sent[2] == reverse(owned[1][11:16]) &&
+        isempty(shares[1].sent[1])
+  @test shares[2].last == owned[2][end] && shares[2].nKept == length(owned[2]) && all(isempty, shares[2].sent)
+  # The kept cells' order is every cell to the last kept, the loop skipping the
+  # cells a rank does not own.
+  @test Oblique.cellOrder(grids[1], shares[1], zeros(grids[1].nCells), Oblique.SerialExec(), 9) == 1:owned[1][10]
+  @test all(isnothing, even)
+  @test Oblique.shareCells(Oblique.KeepCells(), grids[1], fill(4.0, grids[1].nCells)) === nothing
+  @test rows[1].got == [111.0, 211.0, 212.0] && rows[1].from == [1, 2]
+  @test rows[2].got == [121.0, 122.0, 221.0] && rows[2].from == [2, 1]
+  @test rows[1].back && rows[2].back
+end
+
+# ---------------------------------------------------------------------------
 # The halo depth a scheme declares must be exactly what it needs: enough that a
 # partitioned residual equals the serial one bit for bit, and not more than
 # needed. The second half matters as much as the first -- a test that only

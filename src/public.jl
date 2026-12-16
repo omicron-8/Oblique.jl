@@ -17,8 +17,8 @@ public Box, CSGComplement, CSGDiff, CSGIntersect, CSGUnion, Cylinder, Halfspace,
 public GPUExec, SerialExec, ThreadedExec, Workspace
 
 # parallel
-public allGather, globalSum, isNotGhost, isOwned, MPIComm, myRank, nRanks,
-       ownedCells, ownedFlags, partitionStat, reduceMax, reduceMin, reduceSum, SerialComm
+public allGather, globalSum, isNotGhost, isOwned, KeepCells, MPIComm, myRank, nRanks,
+       ownedCells, ownedFlags, partitionStat, reduceMax, reduceMin, reduceSum, SerialComm, ShareCells
 
 # solvers
 public AggregationAMG, BiCGStab, BlockLU, Chebyshev, ClassicalGramSchmidt2, ConjugateGradient,
@@ -48,15 +48,15 @@ public ArcEdge, bisectionPartition, BlockMesh, blockPartition, CartesianDecompos
        setBC!, UnstructGrid, valueLocation, WideNeighbours, Zerograd
 
 # space
-public Advective, AlongLine, BarthJespersen, CellBoundary, CENO, CellGradient, CellStates, Central, CentralDifference, CWENOZ,
-       FaceCentroid, GaussPoints,
+public Advective, AlongLine, BarthJespersen, CellBoundary, CellField, CENO, CellGradient, CellStates, Central, CentralDifference, ConservedField, CWENOZ,
+       EddyViscosityField, FaceCentroid, GaussPoints, GradientField,
        CentralFace, CentralUpwindFlux, Characteristic, ComponentWise, Conservative,
        ConservedVars, Corrected, DiffusionFV, diffusionStableStep, DoubleFlux, Ducros, embeddedHaloDepth,
        FaceBoundary, FaceCentroids, faceConductance, faceGradient,
        FaceReconstruction, FiniteVolume, FixedValue, GenMinmod, GhostCellWall, grad, grad!, GreenGauss,
        haloDepth, Hybrid, LeastSquares, LinearUpwind, MC, Minmod, MultiDirectional, NoBuoyancy, NoForce, NoHybrid,
        NoDoubleFlux, NoPositivityLimit, NoShockCapturing, NoSource, Osher, Ospre, PointValueFD, PositivityLimiter,
-       PressureVelocityFV, PrimitiveVars, Problem, realStateMask,
+       PressureVelocityFV, PrimitiveField, PrimitiveVars, Problem, realStateMask,
        redistributionReport, RusanovFlux, ShockCapturing, ShockEverywhere, Superbee,
        SymmetryPreserving, IsotropicCourant, FaceCourant, TENO, TENOSensor, thermalDiffusivity, Uncorrected, Unlimited, updateBoundary!, Upwind, UpwindGradient,
        VanAlbada, VanLeer, Venkatakrishnan, Vertices, wallStencilReport, WeightedLeastSquares, WENOJS,
@@ -68,22 +68,22 @@ public distancePlus, EquilibriumWall, PowerLawViscosity, frictionVelocity, Kader
        temperaturePlus, WallFunction,
        velocityPlus,
        AUSMFlux, AUSMPlusFlux, Boussinesq, Burgers, CanteraFits, ChemkinFits, CompositeTransport,
-       ConstantDiffusion, ConstantLewis, MixtureAveraged, MixtureConductivity, MixtureViscosity,
+       ConjugateWall, ConstantDiffusion, ConstantLewis, MixtureAveraged, MixtureConductivity, MixtureViscosity,
        PrandtlConduction, UnityLewis,
-       ConstantViscosity, ConvectiveOutlet, CubeRootVolume, Diffusion, dynamicCoefficient, DynamicKEquation,
+       ConstantViscosity, ConvectiveOutlet, CubeRootVolume, DensityField, Diffusion, DilatationField, dynamicCoefficient, DynamicKEquation,
        DynamicSmagorinsky,
        eddyViscosity, Euler, FaceFilter, FickianDiffusion, FilterAverage, FixedFlux, gammaEff, gasConstant,
        GodunovFlux, Gravity,
        HeatTranCoef, HLLCFlux, HLLCLMFlux, IdealGas, IncompressibleNavierStokes, Inlet, Inviscid,
        StatedFlux, StatedValues, SplitClosure, RiemannClosure,
        ThermalDiffusionRatios, TransportFits,
-       IdealGasMixture, KEEPFlux, KEquation, Kinetics, LagrangianAverage, LaxFlux, layout, MaxSpacing,
+       IdealGasMixture, KEEPFlux, KEquation, Kinetics, LagrangianAverage, LaxFlux, layout, MachField, MassFractionField, MaxSpacing,
        Mechanism, NASAPolynomials, SpeciesTransport, composition, speciesIndex,
        LowMachNavierStokes, NavierStokes, NewtonianFluid, NonReflectingInlet,
        NonReflectingOutlet, NoAverage, NoSlipWall, NoSubgrid, OneStepReacIdealGas,
-       OneStepReaction, Outlet, Pressure, PressureOutlet, RanochaFlux, reactCells!, RoeFlux,
+       OneStepReaction, Outlet, Pressure, PressureField, PressureOutlet, QCriterionField, RanochaFlux, reactCells!, RoeFlux,
        setConservedFromPrimitive!, Sigma, SLAU2Flux, SlipWall, Smagorinsky, soundSpeed,
-       surfaceLoads, Sutherland, TotalPressure, UniformForce, VectorBurgers, VelocityInlet, Vreman,
+       surfaceLoads, Sutherland, TemperatureField, TotalPressure, UniformForce, VectorBurgers, VelocityField, VelocityInlet, VorticityField, Vreman,
        WALE
 
 # adaptation
@@ -97,7 +97,7 @@ public energySpectrum, FourierField, latestRestartStep, LevelCap, outputVTK, PVD
        writeRestart
 
 # time
-public AtEnd, average, BackwardEuler, Recycling, readRecycling!, BDF2, Callback, CrankNicolson, DilatationContinuity, EulerExplicit, EveryStep, EveryTime,
-       ImplicitEuler, LandOnEnd, LSRK3, LSRK4, MassFluxContinuity, MayOvershoot, MUSCLHancock, MUSCLMidpoint, PIMPLE, PISO,
-       readAverage!, Regrid, Restart, Richtmyer, RunningAverage, SingleStep, SSPRK2, SSPRK3, stableTimeStep, step!, StepControl, Strang,
+public AtEnd, average, BackwardEuler, CovarianceField, Recycling, readRecycling!, BDF2, Callback, CrankNicolson, DilatationContinuity, EulerExplicit, evaluateField, EveryStep, EveryTime,
+       FavreMeanField, ImplicitEuler, LandOnEnd, LSRK3, LSRK4, MassFluxContinuity, MayOvershoot, MeanField, MUSCLHancock, MUSCLMidpoint, PIMPLE, PISO, ProductMeanField,
+       readAverage!, Regrid, Restart, Richtmyer, RMSField, RunningAverage, SingleStep, SSPRK2, SSPRK3, stableTimeStep, step!, StepControl, Strang,
        sync!, thermodynamicPressure

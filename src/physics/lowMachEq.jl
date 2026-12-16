@@ -236,15 +236,6 @@ end
   return
 end
 
-# Extract the NewtonianFluid or species-diffusion member of a transport model.
-@inline fluidTransport(::Inviscid) = nothing
-@inline fluidTransport(m::NewtonianFluid) = m
-@inline fluidTransport(::TransportModel) = nothing
-@inline fluidTransport(m::CompositeTransport) = findFluidTransport(m.members)
-@inline findFluidTransport(::Tuple{}) = nothing
-@inline findFluidTransport(t::Tuple) =
-  first(t) isa NewtonianFluid ? first(t) : findFluidTransport(Base.tail(t))
-
 @inline speciesTransport(::Inviscid) = nothing
 @inline speciesTransport(m::FickianDiffusion) = m
 @inline speciesTransport(m::SpeciesDiffusion) = m

@@ -719,13 +719,25 @@ end
     outputVTK(grid, n, dir, scalars = [], vectors = []; encoding = :binary,
               precision = :double, collection = nothing, timestep = n, decimate = nothing,
               single = nothing)
+    outputVTK(integ, n, dir, fields; encoding = :binary, precision = :double,
+              collection = nothing, timestep = n, decimate = nothing, single = nothing)
 
 Write the owned cells of `grid` to the folder `dir` as VTK XML, numbered `n`: a
-`.vtr` for a box, a `.vtu` for an unstructured grid or an octree. `scalars` and
-`vectors` hold named fields, `(var = view(V, 1:nc, L.iP), name = "Pressure[Pa]")`,
-a scalar a vector of one value per cell and a vector field a matrix of one row
-per cell. Build them inside a callback's action, since a regrid replaces the
-state's arrays.
+`.vtr` for a box, a `.vtu` for an unstructured grid or an octree.
+
+The second form takes a run `integ` and a list of `Field`s (such as
+`[DensityField(), PressureField(), VelocityField()]`), evaluates them into the
+run's arena on its execution backend, copies only those columns once to the
+host, and writes them through the grid form. Pointwise fields do not require a
+sync; fields that read neighbours sync once before evaluation. Each array is
+named for its field, `"Pressure"`; an entry `"Pressure[Pa]" => PressureField()`
+names it otherwise, and a field written as separate components then names
+them `"Pressure[Pa]_1"`, `"Pressure[Pa]_2"`, and so on.
+
+In the grid form, `scalars` and `vectors` hold named fields,
+`(var = view(V, 1:nc, L.iP), name = "Pressure[Pa]")`, a scalar a vector of one
+value per cell and a vector field a matrix of one row per cell. Build them
+inside a callback's action, since a regrid replaces the state's arrays.
 
 `encoding` is `:binary`, raw binary appended to the XML, `:ascii`, or
 `:compressed`, VTK's zlib. `precision = :single` writes every float as

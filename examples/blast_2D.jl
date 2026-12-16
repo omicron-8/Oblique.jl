@@ -20,8 +20,9 @@
 #   serial digits, or on a GPU with its vendor package, 'CUDABackend()' for
 #   CUDA.jl, where a fused multiply-add moves the last digits. The arena is
 #   then allocated through the backend, so the state lives on the device; the
-#   initial condition is built on the host and copied once, and the
-#   diagnostics and the output read host copies.
+#   initial condition is built on the host and copied once, the output evaluates
+#   its fields on the backend and copies only those columns once, and the
+#   diagnostics read host copies.
 #
 # The default run takes a few seconds.
 
@@ -73,20 +74,14 @@ function main()
 
   # --- Output and diagnostics ---
 
-  # Both read host copies of the state, 'Array(integ.U)', which on a device
-  # copies it back and elsewhere copies it.
+  # The fields are evaluated into the arena on the backend and copied once to
+  # the host, so a device run transfers only the plotted columns.
   output = function(integ, n)
-    nc = integ.grid.nCells
-    U, V = Array(integ.U), Array(integ.V)
-    outListScalar = [
-      (var=view(U, 1:nc, L.irho), name="Density[kg/m3]")
-      (var=view(V, 1:nc, L.iP)  , name="Pressure[Pa]")
-      (var=view(V, 1:nc, L.iT)  , name="Temperature[K]")
-    ]
-    outListVector = [
-      (var=view(V, 1:nc, L.iu)  , name="Velocity[m/s]")
-    ]
-    Oblique.outputVTK(integ.grid, n, "outBlast2D", outListScalar, outListVector)
+    Oblique.outputVTK(integ, n, "outBlast2D",
+                      ["Density[kg/m3]" => Oblique.DensityField(),
+                       "Pressure[Pa]"   => Oblique.PressureField(),
+                       "Temperature[K]" => Oblique.TemperatureField(),
+                       "Velocity[m/s]"  => Oblique.VelocityField()])
   end
 
   # The totals the run starts from, taken by the first diagnostic, which sees

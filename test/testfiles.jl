@@ -20,10 +20,10 @@ const TEST_FILES = [
   "gradients", "boundaries", "nonReflecting",            # space
   "euler", "fluxes", "quadratic", "pointValueFD", "viscous", "subgrid", "scalars", "diffusion", "cutCellsDiffusion",  # physics
   "importedMeshes", "ducts", "gradedBox", "burgers", "incompressible", "lowMach", "convectiveOutlet", "kEquation",
-  "lagrangianAverage", "wallModels", "recycling", "multigrid",
+  "lagrangianAverage", "wallModels", "conjugateWall", "recycling", "multigrid",
   "output", "restart", "turbulence", "mechanisms", "mixture", "kineticTheory", "kinetics", "kineticsFlow", "reactor", "frozenMixture", "mixtureTransport",
   "thermallyPerfect", "doubleFlux",   # io
-  "integrator", "split", "detonation", "reviewFixes"]    # time
+  "integrator", "fields", "split", "detonation", "reviewFixes"]    # time
 
 # 'core' is the quick group, run with test/reference/compare.jl after every
 # change: the unit checks whose failure the reference cases would not name. The
@@ -38,9 +38,10 @@ const TEST_GROUPS = Dict(
                 "fluentMesh", "blockMesh", "cellOrdering", "meshQuality", "gradients", "boundaries", "nonReflecting", "fluxes", "quadratic",
                 "pointValueFD", "viscous", "subgrid", "scalars", "diffusion",
                 "importedMeshes", "ducts", "gradedBox", "burgers",
-                "incompressible", "lowMach", "convectiveOutlet", "kEquation", "lagrangianAverage", "wallModels", "recycling", "multigrid",
+                "incompressible", "lowMach", "convectiveOutlet", "kEquation", "lagrangianAverage", "wallModels", "conjugateWall",
+                "recycling", "multigrid",
                 "restart", "turbulence", "mechanisms", "mixture", "kineticTheory", "kinetics",
-                "integrator",
+                "integrator", "fields",
                 "reviewFixes"],
   "threads" => ["execution"],
   "mpi"     => ["parallel", "octreeParallel", "cutCellsParallel"],

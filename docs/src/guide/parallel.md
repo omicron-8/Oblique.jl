@@ -73,7 +73,10 @@ owner, bit for bit. A periodic case is read whole.
   `single = true`, and restart pieces any rank count reads.
 
 A failure in a per-cell loop is gathered so every rank raises together, rather
-than one raising while the others wait. `shock_tube_3D.jl` and
+than one raising while the others wait. Every mesh is cut by cell count, which
+balances the flow; a reaction's cost varies by cell, so the ranks share its
+cells apart from the mesh, each half step, by what each cell cost the step
+before (`ShareCells`, [Reacting flow](chemistry.md)). `shock_tube_3D.jl` and
 `blast_regrid_2D.jl` run under `mpiexec -n 4` once their two lines marked
 `# <-- MPI` are uncommented.
 

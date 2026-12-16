@@ -45,6 +45,7 @@ ConvectiveOutlet
 FixedValue
 FixedFlux
 HeatTranCoef
+ConjugateWall
 ```
 
 A body's surface takes these conditions too, once embedded: [Bodies](bodies.md).

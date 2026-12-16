@@ -9,7 +9,7 @@
 # starts its next half at the chemistry's scale where the last one found it.
 
 """
-    Strang(inner; integrator = Rodas5P())
+    Strang(inner; integrator = Rodas5P(), sharing = ShareCells())
 
 Strang's splitting [Strang1968](@cite) of the reaction from the rest: half a
 step of the reaction, each cell integrated as a constant-volume adiabatic
@@ -19,13 +19,25 @@ the chemistry imposes no limit on the step. Each cell's last substep is kept
 between steps, written by a restart and started afresh by a regrid. The
 problem's source is `Kinetics`, or none, when it is the inner scheme bit for
 bit.
+
+On a decomposed grid the ranks share each half's cells by `sharing`: under
+[`ShareCells`](@ref) the ranks whose cells took the most substeps in the same
+half a step before send some to the ranks whose cells took the fewest, which
+integrate them; under [`KeepCells`](@ref) each rank integrates its own. Either
+gives the same answer.
 """
-struct Strang{S<:ExplicitMarchingScheme,I<:StiffMethod} <: ExplicitMarchingScheme
+struct Strang{S<:ExplicitMarchingScheme,I<:StiffMethod,C<:CellSharing} <: ExplicitMarchingScheme
   inner      :: S
   integrator :: I
+  sharing    :: C
 end
 
-Strang(inner::ExplicitMarchingScheme; integrator::StiffMethod = Rodas5P()) = Strang(inner, integrator)
+Strang(inner::ExplicitMarchingScheme; integrator::StiffMethod = Rodas5P(), sharing::CellSharing = ShareCells()) =
+  Strang(inner, integrator, sharing)
+
+# How the ranks share the cells changes no answer, so a restart's signature
+# leaves it out, as it leaves out the backend.
+stableName(s::Strang) = parametrisedName(typeof(s), (typeof(s.inner), typeof(s.integrator)))
 
 # The problem the inner scheme steps: the physics with no reaction, a subgrid
 # model's source and bound staying in its stages.
@@ -34,17 +46,22 @@ withoutSource(physics::NavierStokes{D,NS,NZ}) where {D,NS,NZ} =
   NavierStokes{D,NS,NZ}(physics.thermo, NoSource(), physics.transport)
 
 # The split step's cache: the inner scheme's own, each cell's last substep,
-# zero where a cell has none yet, and whether a step has made them.
+# zero where a cell has none yet, and whether a step has made them; and the
+# substeps each cell took in each half of the last step, by which the ranks
+# share the half to come.
 mutable struct StrangCache{C,V}
-  inner   :: C
-  substep :: V
-  stepped :: Bool
+  inner      :: C
+  substep    :: V
+  firstCost  :: V
+  secondCost :: V
+  stepped    :: Bool
 end
 
 function init(scheme::Strang, problem, grid, exec)
   checkTolerance(scheme.integrator, thermoFloat(problem.physics.thermo))
   inner = init(scheme.inner, withoutReaction(problem), grid, exec)
-  return StrangCache(inner, deviceStore(exec, zeros(thermoFloat(problem.physics.thermo), grid.nCells)), false)
+  cells() = deviceStore(exec, zeros(thermoFloat(problem.physics.thermo), grid.nCells))
+  return StrangCache(inner, cells(), cells(), cells(), false)
 end
 
 innerCache(cache::StrangCache) = innerCache(cache.inner)
@@ -71,17 +88,15 @@ function checkSplit(problem, scheme)
   return nothing
 end
 
-# Each cell's reaction over 'dt', its last substep kept. The substeps are
-# the mesh's: a regrid has reset them.
-reactHalf!(::NoSource, scheme, cache, physics, integ, dt) = nothing
+# Each cell's reaction over 'dt', its last substep kept and its substeps
+# counted in 'cost', the half's own.
+reactHalf!(::NoSource, scheme, cache, physics, integ, dt, cost) = nothing
 
-function reactHalf!(::Kinetics, scheme, cache, physics, integ, dt)
+function reactHalf!(::Kinetics, scheme, cache, physics, integ, dt, cost)
   grid, data = integ.grid, integ.data
-  length(cache.substep) == grid.nCells ||
-    (cache.substep = deviceStore(integ.exec, zeros(eltype(cache.substep), grid.nCells)))
   cache.stepped = true
   fail = reactCells!(scheme.integrator, physics, data.U, data.V, dt, cache.substep, grid, data.ws,
-                     integ.exec)
+                     integ.exec; cost = cost, sharing = scheme.sharing)
   checkFailure(grid, fail, "the reaction's integration")
   return
 end
@@ -93,14 +108,16 @@ function step!(scheme::Strang, integ::Integrator)
   inner   = withoutReaction(integ.problem)
   dt      = convert(eltype(data.U), integ.dt)
   half    = dt / 2
-  reactHalf!(physicsSource(physics), scheme, cache, physics, integ, half)
+  # The cells' substeps are the mesh's: a mesh of other cells starts them afresh.
+  length(cache.substep) == grid.nCells || freshCells!(cache, grid, exec)
+  reactHalf!(physicsSource(physics), scheme, cache, physics, integ, half, cache.firstCost)
   updateState!(grid, data.U, data.V, integ.t, physics, data.ws, exec)
   innerData = (U = data.U, V = data.V, ws = data.ws, cache = cache.inner)
   beginStep!(cache.inner, inner, grid, data.U, data.V, data.ws, exec)
   advance!(scheme.inner, innerData, grid, inner, exec, dt, integ.t)
   endStep!(cache.inner, inner, grid, data.U, data.ws, exec)
   updateState!(grid, data.U, data.V, integ.t + integ.dt, physics, data.ws, exec)
-  reactHalf!(physicsSource(physics), scheme, cache, physics, integ, half)
+  reactHalf!(physicsSource(physics), scheme, cache, physics, integ, half, cache.secondCost)
   return
 end
 
@@ -117,8 +134,14 @@ function restoreSchemeState!(cache::StrangCache, grid, exec, state::SchemeState)
   return
 end
 
+function freshCells!(cache::StrangCache, grid, exec)
+  cells() = deviceStore(exec, zeros(eltype(cache.substep), grid.nCells))
+  cache.substep, cache.firstCost, cache.secondCost = cells(), cells(), cells()
+  return
+end
+
 function remapSchemeState!(cache::StrangCache, data, grid, run)
-  cache.substep = deviceStore(run.exec, zeros(eltype(cache.substep), grid.nCells))
+  freshCells!(cache, grid, run.exec)
   cache.stepped = false
   remapSchemeState!(cache.inner, data, grid, run)
   return

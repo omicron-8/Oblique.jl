@@ -194,6 +194,56 @@ energy at a rate halving with the spacing; it now keeps it to round-off.
 gas at a 300 K wall the mirror went negative. Its inviscid flux is a slip
 wall's.
 
+### A wall that conducts
+
+A `ConjugateWall` stands for a solid of thickness ``t`` and conductivity
+``k_s`` beyond the wall, whose far side is held at a temperature or gives its
+heat to a far field through a coefficient ``h``: a resistance ``R = t/k_s``,
+plus ``1/h`` toward a far field, between the wall and the reference ``T_r``,
+the far side's temperature or the far field's. The solid stores no heat, so the
+heat the fluid conducts to the wall across the distance ``d`` from the cell's
+centroid is the heat the solid passes on:
+
+```math
+k_f\,\frac{T_c - T_w}{d} = \frac{T_w - T_r}{R}, \qquad
+T_w = \frac{T_r + \psi\,T_c}{1 + \psi}, \qquad \psi = \frac{k_f R}{d},
+```
+
+and the ghost mirrors the cell about ``T_w``, ``T_g = 2T_w - T_c``, as at a wall
+held at it. With no resistance ``T_w`` is ``T_r``, the held wall bit for bit.
+Where ``k_f`` is constant, in heat conduction and for an incompressible flow's
+Boussinesq temperature, whose conductivity is ``\rho c_p \alpha``, the relation
+is linear with each face's own weights,
+
+```math
+T_g = \frac{\psi - 1}{\psi + 1}\,T_c + \frac{2T_r}{1 + \psi},
+```
+
+and an implicit solve's row is the Robin condition exactly. A gas's
+conductivity varies with its temperature, and the face takes it at the mean of
+the cell's and the ghost's, the wall's: so ``k_f`` is taken at ``T_w``, and
+``T_w = g(T_w)``, ``g`` the balance at ``k_f(T_w)``. Its slope,
+``(k_f'/k_f)(T_w - T_r)(T_c - T_w)/(T_c - T_r)``, is small for a gas, so passes
+``T \leftarrow g(T)`` converge, but slowly, up to 25 of them to rounding;
+secant steps on the residual ``g(T) - T``, from the cell's temperature and a
+first pass, take three to seven.
+
+Compressible flow forms each ghost from its stage's state. Low-Mach flow
+conducts enthalpy, ``\alpha\,(h_c - h_w)/d``, so its balance takes the
+conductivity as the diffusivity at ``T_w`` times the mean heat capacity
+between the cell and the wall, ``(h_c - h(T_w))/(T_c - T_w)``: a mixture's heat
+capacity varies, and its own at ``T_w`` would not balance the heat the fluid
+conducts. Its enthalpy keeps a mirror's weight in its matrix and takes the
+wall's enthalpy ``2h(T_w, Y_c)`` again each step from the current state, a
+solve behind it, which damps at any step: one cell conducting through the wall, its rate
+``C``, grows by ``(1 + \Delta t\, C\,\psi/(1 + \psi))/(1 + \Delta t\, C) < 1``
+a step. Under the law of the wall the heat crosses the layer, of conductance
+``\Gamma``, and the solid in series, ``q = (T_r - T_h)/(1/\Gamma + R)``; under
+the equilibrium layer, whose energy integrates to
+``T_h = T_w - q A_1 - \tau A_2``, the solid adds ``T_w = T_r - qR``, so
+``q = (T_r - T_h - \tau A_2)/(A_1 + R)``
+([Wall models](wall-models.md)).
+
 A body's walls, cut cells' and the ghost-cell wall's, are in
 [Embedded boundaries](embedded.md).
 

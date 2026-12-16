@@ -63,8 +63,11 @@ is not diagonally dominant, so `Jacobi` alone wants `omega` below one there.
 ## Conditions
 
 Its conditions are `Zerograd()`, an insulated boundary, `FixedValue(T)`, a held
-temperature, `FixedFlux(; qdot)`, a heat flux in, and `HeatTranCoef(; h,
-T_ambient)`, convective transfer to surroundings, beside `Periodic()`.
+temperature, `FixedFlux(; qdot)`, a heat flux in, `HeatTranCoef(; h,
+T_ambient)`, convective transfer to surroundings, and `ConjugateWall`,
+conduction through a notional solid to a held or a far-field temperature
+([A wall that conducts](boundaries.md#A-wall-that-conducts)), beside
+`Periodic()`.
 [Boundary conditions](boundaries.md) lists them with every other.
 
 ## On cut cells

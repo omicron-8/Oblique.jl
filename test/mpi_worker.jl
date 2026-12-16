@@ -1500,6 +1500,193 @@ let
   end
 end
 
+# --------------------------------------------------------------------------
+# The reaction shared across ranks
+#
+# A hot kernel in the first rank's part: under 'ShareCells' the ranks share
+# each half's cells through real messages, and every owned cell is serial's.
+# --------------------------------------------------------------------------
+
+say("The reaction shared across ranks:")
+
+let
+  mech    = Oblique.readCantera(joinpath(@__DIR__, "data", "mechanisms", "li2003", "li2003.yaml"))
+  gas     = Oblique.IdealGasMixture(mech)
+  physics = Oblique.Euler(dim = 2, thermo = gas, source = Oblique.Kinetics(mech))
+  problem = Oblique.Problem(physics, Oblique.FiniteVolume(flux = Oblique.HLLCFlux(),
+                                                          reconstruction = Oblique.BarthJespersen(),
+                                                          gradient = Oblique.LeastSquares(Oblique.WideNeighbours()),
+                                                          reconstructVars = Oblique.PrimitiveVars()))
+  air = Oblique.composition(mech; X = ["H2" => 2.0, "O2" => 1.0, "N2" => 3.76])
+  Nk  = [12, 12]
+  splitOf(sharing) = Oblique.Strang(Oblique.SSPRK3(); sharing = sharing)
+  function kernelRun(g, sharing)
+    for name in keys(g.boundaryGroup)
+      Oblique.setBC!(g, name, Oblique.SlipWall())
+    end
+    integ = Oblique.init(problem, splitOf(sharing), g; ws = Oblique.Workspace(2000 * max(g.nCells, g.nFaces)),
+                         control = Oblique.StepControl(cfl = 0.4))
+    for c = 1:g.nCells
+      x   = Oblique.cellCentroid(g, c)
+      T   = 1000.0 + 1200.0 * exp(-sum(abs2, x .- [0.02, 0.05]) / 0.02^2)
+      rho = 101325.0 / (Oblique.gasConstant(gas; Y = Oblique.SmallVec(Tuple(air))) * T)
+      Oblique.setConservedFromPrimitive!(physics, integ.U, c, rho, [0.0, 0.0], T, air)
+    end
+    Oblique.sync!(integ)
+    for _ = 1:8
+      Oblique.step!(integ)
+    end
+    return integ
+  end
+  serial = kernelRun(Oblique.CartesianGrid(Nk, [0.0, 0.0], [0.1, 0.1]), Oblique.KeepCells())
+  ref = Dict(Oblique.domainCellId(serial.grid, c) => serial.U[c, :] for c = 1:serial.grid.nCells
+             if Oblique.isOwned(serial.grid, c))
+  dec = Oblique.CartesianDecomposition(Nk, [0.0, 0.0], [0.1, 0.1]; nRanks = nR, procs = (nR, 1),
+                                       haloDepth = Oblique.haloDepth(problem, splitOf(Oblique.KeepCells())))
+  g = Oblique.partitionedGrid(dec, rank; comm = comm)
+  sharing = Oblique.ShareCells(tolerance = 0.0)
+  integ = kernelRun(g, sharing)
+  share = Oblique.shareCells(sharing, g, integ.data.cache.firstCost)
+  moved = Oblique.globalMax(g, share === nothing ? 0 : Oblique.nSent(share))
+  owned = round(Int, Oblique.globalSum(g, Float64(count(c -> Oblique.isOwned(g, c), 1:g.nCells))))
+  report("hot kernel, Strang, ShareCells", compare(g, integ, ref), owned, prod(Nk),
+         integ.t == serial.t && (nR == 1 || moved > 0))
+end
+
+# The values a share moves go between the arena's buffers through MPI itself:
+# every rank sends cells to the next, which sends them back, every value comes
+# home, and moving a hundred times the cells costs a few words a cell more on
+# the heap, the lists of the cells, not copies of their values. A rank that
+# stops to collect garbage inside the exchange holds every other.
+let
+  dec   = Oblique.CartesianDecomposition([64, 64], [0.0, 0.0], [1.0, 1.0]; nRanks = nR, haloDepth = 1)
+  g     = Oblique.partitionedGrid(dec, rank; comm = comm)
+  ws    = Oblique.Workspace(200_000)
+  own   = [c for c = 1:g.nCells if Oblique.isOwned(g, c)]
+  ncols = 15
+  next  = mod(rank + 1, nR)
+  A = [1000.0 * rank + c + k / 100 for c = 1:g.nCells, k = 1:ncols]
+  B = zeros(g.nCells, ncols)
+  function roundTrip(k)
+    sent = [Int[] for _ = 1:nR]
+    sent[next + 1] = own[end - k + 1 : end]
+    share = Oblique.CellShare(own[end - k], length(own) - k, sent)
+    m = Oblique.mark!(ws)
+    away = Oblique.sendCells(share, g, ws, Oblique.SerialExec(), ncols) do rows, i, c
+      for j = 1:ncols
+        rows[j, i] = A[c, j]
+      end
+    end
+    results = Oblique.alloc!(ws, ncols, size(away.rows, 2))
+    copyto!(results, away.rows)
+    Oblique.returnCells(away, g, ws, Oblique.SerialExec(), results) do rows, i, c
+      for j = 1:ncols
+        B[c, j] = rows[j, i]
+      end
+    end
+    Oblique.release!(ws, m)
+    return nothing
+  end
+  roundTrip(10)
+  roundTrip(1000)
+  fill!(B, 0.0)
+  few  = @allocated roundTrip(10)
+  many = @allocated roundTrip(1000)
+  home = all(B[c, j] == A[c, j] for c in own[end - 999 : end], j = 1:ncols)
+  perCell = Oblique.globalMax(g, (many - few) / 990)
+  ok = Oblique.globalAnd(g, home) && perCell < 64
+  ok || (global failures += 1)
+  say("  ", rpad("ShareCells' rows through MPI", 34), ok ? "PASS" : "FAIL",
+      "   every value home: ", home, ", heap bytes a moved cell: ", round(perCell; digits = 1))
+end
+
+# A lean hydrogen flame across a strip, wrinkled, under the low-Mach scheme:
+# the ranks share each isobaric reaction's cells, their forcing with them,
+# and every owned cell is the one-rank run's.
+let
+  data = joinpath(@__DIR__, "data")
+  mech = Oblique.readCantera(joinpath(data, "mechanisms", "burke2012", "burke2012.yaml"))
+  # Cantera's flame: its speed, its Lewis numbers and its profile.
+  speed, lewis = 0.0, Float64[]
+  fx, fT, fY = Float64[], Float64[], Vector{Float64}[]
+  for line in eachline(joinpath(data, "cantera", "flames", "burke2012_phi0.5_298K_1bar.txt"))
+    t = split(line)
+    (isempty(t) || startswith(t[1], "#")) && continue
+    if t[1] == "speed"
+      speed = parse(Float64, t[2])
+    elseif t[1] == "lewis"
+      lewis = parse.(Float64, t[2:end])
+    elseif t[1] == "point"
+      v = parse.(Float64, t[2:end])
+      push!(fx, v[1]); push!(fT, v[3]); push!(fY, v[4:end])
+    end
+  end
+  function profile(vs, x)
+    x <= fx[1] && return vs[1]
+    x >= fx[end] && return vs[end]
+    i = searchsortedlast(fx, x)
+    w = (x - fx[i]) / (fx[i + 1] - fx[i])
+    return (1 - w) * vs[i] + w * vs[i + 1]
+  end
+  gas   = Oblique.IdealGasMixture(mech)
+  fits  = Oblique.TransportFits(mech)
+  fluid = Oblique.NewtonianFluid(law = Oblique.MixtureViscosity(fits), conduction = Oblique.MixtureConductivity(fits))
+  p0, NS = 1.0e5, length(mech.species)
+  rhoU = Oblique.density(gas; p = p0, T = fT[1], Y = Oblique.SmallVec(ntuple(k -> fY[1][k], Val(NS))))
+  xMid = fx[findfirst(>=(0.5 * (fT[1] + fT[end])), fT)]
+  Lx, Ly, Nf = 3.0e-3, 1.5e-3, [30, 12]
+  physics = Oblique.LowMachNavierStokes(dim = 2, thermo = gas, referencePressure = p0, source = Oblique.Kinetics(mech),
+                                        transport = Oblique.CompositeTransport(fluid, Oblique.ConstantLewis(fluid, lewis)))
+  problem = Oblique.Problem(physics, Oblique.PressureVelocityFV(convection = Oblique.LinearUpwind(Oblique.Unlimited()),
+                                                                scalarConvection = Oblique.LinearUpwind(Oblique.BarthJespersen()),
+                                                                gradient = Oblique.LeastSquares(Oblique.FaceNeighbours())))
+  L = Oblique.layout(physics)
+  schemeOf(sharing) = Oblique.PIMPLE(momentumSolver = Oblique.Jacobi(nSweeps = 20),
+                                     pressureSolver = Oblique.Jacobi(nSweeps = 80),
+                                     timeDerivative = Oblique.BDF2(), outerCorrectors = 2, correctors = 2,
+                                     stiffIntegrator = Oblique.Rodas5P(rtol = 1e-6, atol = 1e-11), sharing = sharing)
+  decOf(n) = Oblique.CartesianDecomposition(Nf, [0.0, 0.0], [Lx, Ly]; nRanks = n, procs = (n, 1), periodic = (false, true),
+                                            haloDepth = Oblique.haloDepth(problem, schemeOf(Oblique.KeepCells())))
+  function flameRun(g, sharing, nSteps)
+    Oblique.setBC!(g, :left,  Oblique.VelocityInlet(velocity = [speed, 0.0], temperature = fT[1],
+                                                    Y = fY[1], scalars = Oblique.StatedFlux()))
+    Oblique.setBC!(g, :right, Oblique.PressureOutlet(pressure = 0.0))
+    integ = Oblique.init(problem, schemeOf(sharing), g; ws = Oblique.Workspace(2_000_000),
+                         control = Oblique.StepControl(cfl = 0.4, maxStep = 1.0e-5))
+    for c = 1:g.nCells
+      pt = Oblique.cellCentroid(g, c)
+      xc = pt[1] - 1.2e-3 - 8.0e-5 * cos(2pi * pt[2] / Ly) + xMid
+      Tc, Yc = profile(fT, xc), profile(fY, xc)
+      Ys = Oblique.SmallVec(ntuple(k -> Yc[k], Val(NS)))
+      integ.U[c, 1]    = rhoU * speed / Oblique.density(gas; p = p0, T = Tc, Y = Ys)
+      integ.U[c, 2]    = 0.0
+      integ.U[c, L.iP] = 0.0
+      integ.U[c, L.ih] = Oblique.enthalpy(gas; T = Tc, Y = Ys)
+      for k = 1:NS
+        integ.U[c, L.iY[k]] = Yc[k]
+      end
+    end
+    Oblique.sync!(integ)
+    for _ = 1:nSteps
+      Oblique.step!(integ)
+    end
+    return integ
+  end
+  serial = flameRun(Oblique.partitionedGrid(decOf(1), 0), Oblique.KeepCells(), 3)
+  ref = Dict(Oblique.domainCellId(serial.grid, c) => serial.U[c, :] for c = 1:serial.grid.nCells
+             if Oblique.isOwned(serial.grid, c))
+  g = Oblique.partitionedGrid(decOf(nR), rank; comm = comm)
+  sharing = Oblique.ShareCells(tolerance = 0.0)
+  integ = flameRun(g, sharing, 2)
+  share = Oblique.shareCells(sharing, g, integ.data.cache.reactionCost)
+  moved = Oblique.globalMax(g, share === nothing ? 0 : Oblique.nSent(share))
+  Oblique.step!(integ)
+  Oblique.sync!(integ)
+  owned = round(Int, Oblique.globalSum(g, Float64(count(c -> Oblique.isOwned(g, c), 1:g.nCells))))
+  report("lean flame, PIMPLE, ShareCells", compare(g, integ, ref), owned, prod(Nf),
+         integ.t == serial.t && (nR == 1 || moved > 0))
+end
+
 say("One visualisation file:")
 
 let

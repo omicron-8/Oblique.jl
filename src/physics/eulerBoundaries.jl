@@ -167,9 +167,11 @@ thermalLaw(m::EquilibriumWall) = m.law
 A wall the fluid sticks to, for a viscous or an incompressible flow: the ghost's
 velocity is the wall's mirrored about the cell's, at rest unless `velocity` is
 given. The wall is adiabatic unless `temperature` holds it, the ghost then the
-cell's temperature mirrored about the wall's, at no less than half the wall's.
-The subgrid energy is held at zero on it, mirrored, and a Lagrangian average's
-scalars have no gradient across it. The inviscid flux is a slip wall's.
+cell's temperature mirrored about the wall's, at no less than half the wall's,
+or is a [`ConjugateWall`](@ref), which conducts heat through a notional solid
+and takes the wall's temperature from the balance at each face. The subgrid
+energy is held at zero on it, mirrored, and a Lagrangian average's scalars have
+no gradient across it. The inviscid flux is a slip wall's.
 `model = WallFunction()` takes its shear and heat flux from the law of the wall
 instead of resolving them, and `model = EquilibriumWall()` from an equilibrium
 layer's equations.
@@ -190,7 +192,33 @@ function NoSlipWall(; velocity = nothing, temperature = nothing, model = Resolve
   model isa Union{ResolvedWall,WallModel} ||
     error("NoSlipWall: model is ResolvedWall(), WallFunction(...) or EquilibriumWall(...).")
   return NoSlipWall(velocity === nothing ? nothing : boundaryVector(velocity),
-                    temperature === nothing ? nothing : Float64(temperature), model)
+                    wallTemperatureValue(temperature), model)
+end
+
+# A wall's temperature as the wall holds it: none, a number, or a conjugate wall.
+wallTemperatureValue(::Nothing) = nothing
+wallTemperatureValue(T::Real) = Float64(T)
+wallTemperatureValue(w::ConjugateWall) = w
+
+# A conjugate wall at one face, with the distance of the cell beside it: what
+# a ghost's state is formed from.
+struct ConjugateFace
+  wall     :: ConjugateWall
+  distance :: Float64
+end
+
+@inline atFaceCondition(bd::NoSlipWall{UW,ConjugateWall}, grid, f) where {UW} =
+  NoSlipWall(bd.velocity, ConjugateFace(bd.temperature, gradientDistance(grid, f) / 2), bd.model)
+
+# The temperature a wall's ghost is mirrored about: none at an adiabatic wall,
+# the one it holds, or a conjugate wall's from the balance, the fluid's
+# conductivity taken at the wall's temperature and the cell's pressure and
+# composition.
+@inline wallTemperatureAt(Tw, physics, v) = Tw
+@inline function wallTemperatureAt(w::ConjugateFace, physics::NavierStokes, v)
+  fluid = fluidTransport(physics.transport)
+  return conjugateWallTemperature(w.wall, t -> fluidConductivity(fluid, physics, withTemperature(physics, v, t)),
+                                  v[layout(physics).iT], w.distance)
 end
 
 # A modelled wall states what the transport term carries through its faces,
@@ -283,11 +311,12 @@ function equilibriumLayer(law::MixingLength{N}, m::NewtonianFluid, physics, v, U
                           Tw) where {N,T}
   L  = layout(physics)
   Th = v[L.iT]
-  T0 = wallTemperatureOf(Tw, Th)
+  T0 = layerWallTemperature(Tw, m, physics, v, h)
   vw = withTemperature(physics, v, T0)
   if !(U > zero(T))
     k = cellConductivity(m.conduction, physics, vw, cellViscosity(m.law, physics, vw))
-    return zero(T), conductionOnly(Tw, k, Th, h), T0
+    q = conductionOnly(Tw, k, Th, h)
+    return zero(T), q, restingWallTemperature(Tw, q, T0)
   end
   kappa, A, Prt = convert(T, law.kappa), convert(T, law.Aplus), convert(T, law.Prt)
   rhoW = gasDensity(physics, vw)
@@ -392,13 +421,39 @@ end
 @inline energyClosure(Tw::Float64, Th, tau, A1, A2) =
   ((convert(typeof(Th), Tw) - Th - tau * A2) / A1, convert(typeof(Th), Tw))
 
-@inline wallTemperatureOf(::Nothing, Th) = Th
-@inline wallTemperatureOf(Tw::Float64, Th) = convert(typeof(Th), Tw)
+# At a conjugate wall the heat also crosses the notional solid, 'T_w = T_ref - q R',
+# so 'q = (T_ref - T_h - tau A2) / (A1 + R)'.
+@inline function energyClosure(w::ConjugateWall, Th, tau, A1, A2)
+  R  = convert(typeof(Th), wallResistance(w))
+  To = convert(typeof(Th), w.outside)
+  q  = (To - Th - tau * A2) / (A1 + R)
+  return (q, To - q * R)
+end
+
+# The temperature the layer's grid is formed at: the wall's where it is held,
+# the cell's at an adiabatic wall, and at a conjugate wall the balance of the
+# heat conducted across the layer at the cell's conductivity, which is the far
+# side's temperature with no resistance and the cell's with a large one.
+@inline layerWallTemperature(::Nothing, m, physics, v, h) = v[layout(physics).iT]
+@inline layerWallTemperature(Tw::Float64, m, physics, v, h) = convert(eltype(v), Tw)
+@inline function layerWallTemperature(w::ConjugateWall, m, physics, v, h)
+  k = cellConductivity(m.conduction, physics, v, cellViscosity(m.law, physics, v))
+  return conjugateWallTemperature(w, k, v[layout(physics).iT], h)
+end
 
 # A layer with no velocity across it conducts the heat a wall holding its
-# temperature gives it.
+# temperature gives it, and at a conjugate wall the notional solid in series,
+# 'k (T_ref - T_h) / (h + k R)'.
 @inline conductionOnly(::Nothing, k, Th, h) = zero(Th)
 @inline conductionOnly(Tw::Float64, k, Th, h) = k * (convert(typeof(Th), Tw) - Th) / h
+@inline conductionOnly(w::ConjugateWall, k, Th, h) =
+  k * (convert(typeof(Th), w.outside) - Th) / (h + k * convert(typeof(Th), wallResistance(w)))
+
+# The wall's temperature under a layer at rest: the one the layer was formed
+# at, or behind the solid the heat 'q' crosses.
+@inline restingWallTemperature(Tw, q, T0) = T0
+@inline restingWallTemperature(w::ConjugateWall, q, T0) =
+  convert(typeof(q), w.outside) - q * convert(typeof(q), wallResistance(w))
 
 # A primitive state at another temperature, its pressure and composition kept.
 @inline withTemperature(physics, v::SmallVec{NP}, t) where {NP} =
@@ -424,6 +479,23 @@ end
 @inline wallHeatFlux(::Nothing, thermal, m, physics, v, mu, rho, utau, y, nu) = zero(y)
 @inline function wallHeatFlux(Tw::Float64, thermal, m::NewtonianFluid, physics, v, mu, rho, utau,
                               y, nu)
+  k, ratio = layerConduction(thermal, m, physics, v, mu, utau, y, nu)
+  return k * (convert(typeof(y), Tw) - v[layout(physics).iT]) / y * ratio
+end
+
+# Through a conjugate wall the heat crosses the layer, of conductance
+# 'G = k ratio / y', and the notional solid in series, 'G (T_ref - T_h) / (1 + G R)'.
+@inline function wallHeatFlux(w::ConjugateWall, thermal, m::NewtonianFluid, physics, v, mu, rho,
+                              utau, y, nu)
+  T        = typeof(y)
+  k, ratio = layerConduction(thermal, m, physics, v, mu, utau, y, nu)
+  G        = k / y * ratio
+  return k * (convert(T, w.outside) - v[layout(physics).iT]) / y * ratio /
+         (1 + G * convert(T, wallResistance(w)))
+end
+
+# The conductivity beside the wall and the layer's ratio to it.
+@inline function layerConduction(thermal, m::NewtonianFluid, physics, v, mu, utau, y, nu)
   T  = typeof(y)
   L  = layout(physics)
   k  = cellConductivity(m.conduction, physics, v, mu)
@@ -431,7 +503,7 @@ end
   Pr = mu * cp / k
   yp = y * utau / nu
   ratio = yp > zero(T) ? Pr * yp / temperaturePlus(thermal, yp, Pr) : one(T)
-  return k * (convert(T, Tw) - v[L.iT]) / y * ratio
+  return k, ratio
 end
 
 # Whether a condition is a modelled wall, and whether a grid has one.
@@ -439,12 +511,18 @@ modelsWall(bd::BoundaryCondition) = false
 modelsWall(bd::NoSlipWall{UW,TW,<:WallModel}) where {UW,TW} = true
 hasModelledWall(grid) = any(g -> modelsWall(g.boundaryCondition), values(grid.boundaryGroup))
 
-# A wall model states a viscous wall's shear, which the Euler equations do not
-# carry.
-boundaryRefusal(bd::NoSlipWall{UW,TW,<:WallModel}, physics::NavierStokes, grid, name) where {UW,TW} =
-  transportModel(physics) isa Inviscid ?
-    "A modelled NoSlipWall on :$name states a viscous wall's shear, which the " *
-    "Euler equations do not carry: give the physics a transport model." : nothing
+# A wall model states a viscous wall's shear, and a conjugate wall conducts
+# heat, neither of which the Euler equations carry.
+function boundaryRefusal(bd::NoSlipWall, physics::NavierStokes, grid, name)
+  transportModel(physics) isa Inviscid || return nothing
+  modelsWall(bd) &&
+    return "A modelled NoSlipWall on :$name states a viscous wall's shear, which the " *
+           "Euler equations do not carry: give the physics a transport model."
+  bd.temperature isa ConjugateWall &&
+    return "A NoSlipWall on :$name conducts heat through a ConjugateWall, which the " *
+           "Euler equations do not conduct: give the physics a transport model."
+  return nothing
+end
 
 @inline function ghostState(bd::NoSlipWall, physics::NavierStokes{D,NS,NZ}, frame,
                             u::SmallVec{N,T}, v, time) where {D,NS,NZ,N,T}
@@ -455,7 +533,8 @@ boundaryRefusal(bd::NoSlipWall{UW,TW,<:WallModel}, physics::NavierStokes, grid, 
   P   = v[L.iP]
   vel = SmallVec(i -> v[L.iu[i]], Val(D))
   ug  = wallGhostVelocity(bd.velocity, frame, vel)
-  rho = wallGhostDensity(bd.temperature, physics, u[L.irho], P, v[L.iT], Y)
+  rho = wallGhostDensity(wallTemperatureAt(bd.temperature, physics, v), physics, u[L.irho], P,
+                         v[L.iT], Y)
   return localGhostState(physics, rho, ug[1], ug, P, Y, Z,
                          wallModelScalars(subgridModel(physics.transport), K))
 end
@@ -469,7 +548,7 @@ end
   2 * toFrame(frame, convert(SmallVec{D,T}, uw)) - vel
 
 @inline wallGhostDensity(::Nothing, physics, rho, P, T, Y) = rho
-@inline function wallGhostDensity(Tw::Float64, physics, rho, P, T, Y)
+@inline function wallGhostDensity(Tw::Real, physics, rho, P, T, Y)
   Tw = convert(typeof(T), Tw)
   return P / (gasConstant(physics.thermo; Y = Y) * max(2 * Tw - T, Tw / 2))
 end

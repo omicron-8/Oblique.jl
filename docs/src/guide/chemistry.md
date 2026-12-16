@@ -140,6 +140,23 @@ under alpha-QSS, and for one and a half under GRI-Mech 3.0 and Rodas5P, whose
 work arrays take 54 kB a cell. A restart names the mechanism by its tables'
 checksum, so a file is read only by a run of the same mechanism.
 
+Decomposed, the ranks share each half's reaction: a rank whose cells took the
+most substeps in the same half a step before sends some of them to a rank whose
+cells took the fewest, which integrates them and sends them back, while the
+mesh keeps its partition. The answer is the same whichever rank integrates a
+cell. It is the default; `sharing` chooses:
+
+```julia
+scheme = Oblique.Strang(Oblique.SSPRK3())                                          # ShareCells()
+scheme = Oblique.Strang(Oblique.SSPRK3(); sharing = Oblique.ShareCells(tolerance = 0.1))
+scheme = Oblique.Strang(Oblique.SSPRK3(); sharing = Oblique.KeepCells())           # each rank its own
+```
+
+The ranks share only where the largest predicted load exceeds the mean by more
+than `tolerance`. On a cellular detonation on four ranks it shortened a step
+by 18%, from 81% of a balanced one to within 1% of it; a flame whose every cell
+takes a substep a half shares nothing. `PIMPLE` takes the same keyword for its isobaric reactor.
+
 ## Examples
 
 - `premixed_flame_1D.jl`: hydrogen and methane flames against Cantera's.

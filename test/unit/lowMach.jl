@@ -1001,6 +1001,90 @@ end
   end
 end
 
+# The flame strip's chemistry shared across ranks: cut in three along the
+# stream, the flame in the first two, the ranks share each step's reaction
+# under 'ShareCells', a shared cell carrying its transport forcing with its
+# state, and every owned cell is the one-rank run's bit for bit, its last
+# substep and its substeps too. The solvers are Jacobi's at fixed sweeps, which
+# a decomposition does not change.
+@asfunction @testset "Low-Mach chemistry shared across ranks" begin
+  mech = Oblique.readCantera(joinpath(@__DIR__, "..", "data", "mechanisms", "burke2012", "burke2012.yaml"))
+  gas  = Oblique.IdealGasMixture(mech)
+  fits = Oblique.TransportFits(mech)
+  fluid = Oblique.NewtonianFluid(law = Oblique.MixtureViscosity(fits),
+                                 conduction = Oblique.MixtureConductivity(fits))
+  fl   = _readCanteraFlame("burke2012_phi0.5_298K_1bar")
+  p0   = 1.0e5
+  NS   = length(mech.species)
+  Yu   = fl.Y[1]
+  rhoU = Oblique.density(gas; p = p0, T = fl.T[1], Y = Oblique.SmallVec(ntuple(k -> Yu[k], Val(NS))))
+  xMid = fl.x[findfirst(>=(0.5 * (fl.T[1] + fl.T[end])), fl.T)]
+  Lx, Ly = 3.0e-3, 1.5e-3
+  physics = Oblique.LowMachNavierStokes(dim = 2, thermo = gas, referencePressure = p0, source = Oblique.Kinetics(mech),
+                                        transport = Oblique.CompositeTransport(fluid, Oblique.ConstantLewis(fluid, fl.lewis)))
+  space = Oblique.PressureVelocityFV(convection = Oblique.LinearUpwind(Oblique.Unlimited()),
+                                     scalarConvection = Oblique.LinearUpwind(Oblique.BarthJespersen()),
+                                     gradient = Oblique.LeastSquares(Oblique.FaceNeighbours()))
+  problem = Oblique.Problem(physics, space)
+  L = Oblique.layout(physics)
+  schemeOf(sharing) = Oblique.PIMPLE(momentumSolver = Oblique.Jacobi(nSweeps = 20),
+                                     pressureSolver = Oblique.Jacobi(nSweeps = 80),
+                                     timeDerivative = Oblique.BDF2(), outerCorrectors = 2, correctors = 2,
+                                     stiffIntegrator = Oblique.Rodas5P(rtol = 1e-6, atol = 1e-11), sharing = sharing)
+  dec(nRanks) = Oblique.CartesianDecomposition([30, 12], [0.0, 0.0], [Lx, Ly]; nRanks = nRanks, procs = (nRanks, 1),
+                                               periodic = (false, true),
+                                               haloDepth = Oblique.haloDepth(problem, schemeOf(Oblique.KeepCells())))
+  function flameOn(g, sharing)
+    Oblique.setBC!(g, :left,  Oblique.VelocityInlet(velocity = [fl.speed, 0.0], temperature = fl.T[1],
+                                                    Y = Yu, scalars = Oblique.StatedFlux()))
+    Oblique.setBC!(g, :right, Oblique.PressureOutlet(pressure = 0.0))
+    integ = Oblique.init(problem, schemeOf(sharing), g; ws = Oblique.Workspace(2_000_000),
+                         control = Oblique.StepControl(cfl = 0.4, maxStep = 1.0e-5))
+    for c = 1 : g.nCells
+      pt = Oblique.cellCentroid(g, c)
+      xc = pt[1] - 1.2e-3 - 8.0e-5 * cos(2pi * pt[2] / Ly) + xMid
+      Tc = _interpFlame(fl.x, fl.T, xc)
+      Yc = _interpFlame(fl.x, fl.Y, xc)
+      Ys = Oblique.SmallVec(ntuple(k -> Yc[k], Val(NS)))
+      rhoc = Oblique.density(gas; p = p0, T = Tc, Y = Ys)
+      integ.U[c, 1]    = rhoU * fl.speed / rhoc
+      integ.U[c, 2]    = 0.0
+      integ.U[c, L.iP] = 0.0
+      integ.U[c, L.ih] = Oblique.enthalpy(gas; T = Tc, Y = Ys)
+      for k = 1 : NS
+        integ.U[c, L.iY[k]] = Yc[k]
+      end
+    end
+    Oblique.sync!(integ)
+    return integ
+  end
+  cellState(run, c) = (run.U[c, :], run.data.cache.substep[c], run.data.cache.reactionCost[c])
+
+  one = flameOn(Oblique.partitionedGrid(dec(1), 0), Oblique.ShareCells())
+  for _ = 1 : 3
+    Oblique.step!(one)
+  end
+  Oblique.sync!(one)
+  ref = Dict(Oblique.globalCellId(one.grid, c) => cellState(one, c) for c in Oblique.ownedCells(one.grid))
+
+  grids, world = Oblique.loopbackGrids(dec(3))
+  runs, moved = Vector{Any}(undef, 3), zeros(Int, 3)
+  Oblique.lockstep(world) do r
+    runs[r] = flameOn(grids[r], Oblique.ShareCells(tolerance = 0.0))
+    for _ = 1 : 2
+      Oblique.step!(runs[r])
+    end
+    share = Oblique.shareCells(Oblique.ShareCells(tolerance = 0.0), grids[r], runs[r].data.cache.reactionCost)
+    moved[r] = share === nothing ? 0 : Oblique.nSent(share)
+    Oblique.step!(runs[r])
+    Oblique.sync!(runs[r])
+  end
+  @test sum(moved) > 0
+  @test all(cellState(runs[r], c) == ref[Oblique.globalCellId(g, c)] for (r, g) in enumerate(grids)
+            for c in Oblique.ownedCells(g))
+  @test Oblique.stableName(schemeOf(Oblique.KeepCells())) == Oblique.stableName(schemeOf(Oblique.ShareCells()))
+end
+
 @asfunction @testset "Low-Mach DilatationContinuity and chemistrySkipTolerance" begin
   p0  = 101325.0
   gas = Oblique.IdealGas(Cp = 1004.5, gamma = 1.4)

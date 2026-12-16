@@ -25,7 +25,7 @@ const PAGES = [
                       "guide/adaptation.md"],
     "The run"     => ["guide/running.md", "guide/turbulence.md", "guide/marching.md",
                       "guide/linear-solvers.md",
-                      "guide/output.md"],
+                      "guide/fields.md", "guide/output.md"],
     "guide/parallel.md",
   ],
   "Methods" => ["methods/finite-volume.md", "methods/fluxes.md", "methods/reconstruction.md",

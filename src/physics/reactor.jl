@@ -309,43 +309,52 @@ checkTolerance(method::StiffMethod, ::Type{T}) where {T} =
 # threads integrate cells alike, a warp waiting for its slowest. A stable
 # counting sort on the substep's binary exponent, on the host's copy of the
 # substeps, one copy each way, into arrays the backend keeps from one call to
-# the next.
+# the next. In a shared pass, the owned cells this rank keeps, in the same way,
+# or every cell up to the last it keeps, the loop skipping those it does not own.
 function costOrder(hostGrid, substep, exec, width)
   nc = hostGrid.nCells
   nOwned = count(c -> isOwned(hostGrid, c), 1:nc)
   ordersByCost(exec, nOwned, width) || return 1:nc
-  return sortedByCost(hostGrid, substep, exec, nOwned)
+  return sortedByCost(hostGrid, substep, exec, (c for c = 1:nc if isOwned(hostGrid, c)), nOwned, nOwned)
 end
 
-function sortedByCost(hostGrid, substep, exec, nOwned)
+cellOrder(hostGrid, ::Nothing, substep, exec, width) = costOrder(hostGrid, substep, exec, width)
+
+function cellOrder(hostGrid, share::CellShare, substep, exec, width)
+  ordersByCost(exec, share.nKept, width) &&
+    return sortedByCost(hostGrid, substep, exec, (c for c = 1:share.last if isOwned(hostGrid, c)), share.nKept,
+                        share.nKept + nSent(share))
+  return 1:share.last
+end
+
+function sortedByCost(hostGrid, substep, exec, cells, n, nOwned)
   nc = hostGrid.nCells
   T  = eltype(substep)
   h, order, stored = keptFor(k -> length(k[1]) == nc && length(k[2]) == nOwned, exec, (:costOrder, T)) do
     (Vector{T}(undef, nc), Vector{Int}(undef, nOwned), deviceStore(exec, zeros(Int, nOwned)))
   end
   copyto!(h, substep)
-  sortByCost!(order, h, hostGrid)
+  sortByCost!(order, h, cells)
+  n == nOwned || (copyto!(stored, 1, order, 1, n); return view(stored, 1:n))
   copyto!(stored, order)
   return stored
 end
 
-function sortByCost!(order, h, hostGrid)
-  nc = length(h)
+function sortByCost!(order, h, cells)
   e0, e1 = typemax(Int), typemin(Int)
-  for c = 1:nc
-    if isOwned(hostGrid, c) && h[c] > 0
+  for c in cells
+    if h[c] > 0
       e0 = min(e0, exponent(h[c]))
       e1 = max(e1, exponent(h[c]))
     end
   end
   e0 > e1 && (e0 = e1 = 0)
   start = zeros(Int, e1 - e0 + 3)
-  for c = 1:nc
-    isOwned(hostGrid, c) && (start[costBucket(h[c], e0) + 1] += 1)
+  for c in cells
+    start[costBucket(h[c], e0) + 1] += 1
   end
   cumsum!(start, start)
-  for c = 1:nc
-    isOwned(hostGrid, c) || continue
+  for c in cells
     b = costBucket(h[c], e0)
     start[b] += 1
     order[start[b]] = c
@@ -361,7 +370,8 @@ reactionScratch(method::StiffMethod, physics) =
   stiffScratch(method, nComposition(physics) + 1) + 3 * nComposition(physics) + 1
 
 """
-    reactCells!(method, physics, U, V, dt, substep, grid, ws, exec)
+    reactCells!(method, physics, U, V, dt, substep, grid, ws, exec; cost = nothing,
+                sharing = KeepCells())
 
 Integrate each owned cell's chemistry over `dt` as a constant-volume adiabatic
 reactor with the stiff `method`, its density and energy fixed: the partial
@@ -370,10 +380,17 @@ from `V` and its first substep from `substep`, a cell array the last substep is
 written back to, a cell's zero meaning `dt` and a cell that failed holding its
 outcome negated. Returns the failure record, a collective's input.
 
+`cost`, a cell array, has each cell's substeps written to it, taken and
+rejected. On a decomposed grid `sharing` decides which rank integrates each
+cell: under [`ShareCells`](@ref) the ranks share the cells by `cost` as it
+stands, each cell predicted to cost what it cost last, and the call is a
+collective; the answer is the same whichever rank integrates a cell.
+
 On a device a thread integrates from eight cells to one, as the free part of
 the workspace `ws` has room for each thread's work arrays.
 """
-function reactCells!(method::StiffMethod, physics::NavierStokes, U, V, dt, substep, hostGrid, ws, exec)
+function reactCells!(method::StiffMethod, physics::NavierStokes, U, V, dt, substep, hostGrid, ws, exec;
+                     cost = nothing, sharing::CellSharing = KeepCells())
   source = physics.source
   N  = nComposition(physics)
   M  = N + 1
@@ -384,36 +401,72 @@ function reactCells!(method::StiffMethod, physics::NavierStokes, U, V, dt, subst
   T = eltype(U)
   checkTolerance(method, T)
   step = convert(T, dt)
-  order = costOrder(hostGrid, substep, exec, N)
-  n   = length(order)
-  lay = scratchLayout(exec)
-  m = mark!(ws)
-  nch = scratchChunks(exec, n, per, unusedLength(ws))
-  scratch = chunkScratch!(ws, lay, per, nch)
   owned = ownedMask(hostGrid, exec)
   kin, gas, W = source.table, physics.thermo, source.molarMass
+  m = mark!(ws)
+  share = shareCells(sharing, hostGrid, cost)
+  order = cellOrder(hostGrid, share, substep, exec, N)
+  # The cells another rank integrates: each one's state and first substep.
+  away = sendCells(share, hostGrid, ws, exec, M + 1) do rows, i, c
+    for j = 1:N
+      rows[j, i] = U[c, L.irhoY[j]] / W[j]
+    end
+    rows[M, i] = V[c, L.iT]
+    rows[M + 1, i] = substep[c] > 0 ? substep[c] : step
+  end
+  incoming = away.rows
+  results  = alloc!(ws, M + 2, size(incoming, 2))
+  nOwn = length(order)
+  n    = nOwn + size(incoming, 2)
+  lay  = scratchLayout(exec)
+  nch  = scratchChunks(exec, n, per, unusedLength(ws))
+  scratch = chunkScratch!(ws, lay, per, nch)
   # A chunked loop and not a reduction, whose device work items are a
   # reduction's few: a cell that fails leaves its outcome in its substep,
-  # negated, and a reduction over the cells gathers them.
+  # negated, and a reduction over the cells gathers them. The cells this rank
+  # keeps come first, then those it was sent, each a column of 'incoming' whose
+  # result is a column of 'results'.
   forEachChunk(exec, n, nch) do lo, hi, ichunk
     buf = chunkSlice(scratch, lay, ichunk)
     w   = stiffWork(method, view(buf, 1:ns), M)
     rc  = Reactor(kin, gas, view(buf, ns + 1 : ns + N), view(buf, ns + N + 1 : ns + 2 * N))
     y   = view(buf, ns + 2 * N + 1 : ns + 2 * N + M)
     for k = lo:hi
-      c = order[k]
-      owned[c] || continue
-      for k = 1:N
-        y[k] = U[c, L.irhoY[k]] / W[k]
-      end
-      y[M] = V[c, L.iT]
-      h0  = substep[c] > 0 ? substep[c] : step
-      out = stiffIntegrate!(y, method, rc, step, h0, w)
-      substep[c] = out.status == STIFF_DONE ? out.step : -oftype(step, out.status)
-      for k = 1:N
-        U[c, L.irhoY[k]] = y[k] * W[k]
+      if k <= nOwn
+        c = order[k]
+        owned[c] || continue
+        for j = 1:N
+          y[j] = U[c, L.irhoY[j]] / W[j]
+        end
+        y[M] = V[c, L.iT]
+        h0  = substep[c] > 0 ? substep[c] : step
+        out = stiffIntegrate!(y, method, rc, step, h0, w)
+        substep[c] = out.status == STIFF_DONE ? out.step : -oftype(step, out.status)
+        cost === nothing || (cost[c] = out.steps + out.rejected)
+        for j = 1:N
+          U[c, L.irhoY[j]] = y[j] * W[j]
+        end
+      else
+        e = k - nOwn
+        for j = 1:M
+          y[j] = incoming[j, e]
+        end
+        out = stiffIntegrate!(y, method, rc, step, incoming[M + 1, e], w)
+        for j = 1:M
+          results[j, e] = y[j]
+        end
+        results[M + 1, e] = out.status == STIFF_DONE ? out.step : -oftype(step, out.status)
+        results[M + 2, e] = out.steps + out.rejected
       end
     end
+  end
+  # The cells another rank integrated, their results back in their own.
+  returnCells(away, hostGrid, ws, exec, results) do rows, i, c
+    for j = 1:N
+      U[c, L.irhoY[j]] = rows[j, i] * W[j]
+    end
+    substep[c] = rows[M + 1, i]
+    cost === nothing || (cost[c] = rows[M + 2, i])
   end
   release!(ws, m)
   return reduceChunks(mergeFailure, SolverFailure(), exec, nc) do lo, hi, ichunk
@@ -723,12 +776,39 @@ end
   return IsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, fhc)
 end
 
+# A reactor whose forcing a shared cell's column carries, from row 'off + 1':
+# none, or its species' and its enthalpy's.
+@inline rowIsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, ::Nothing, rows, e, off) =
+  IsobaricReactor(kin, gas, p0T, a, b, cc)
+@inline function rowIsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, ::AbstractMatrix, rows, e, off)
+  for k = 1 : length(a)
+    fbuf[k] = rows[off + k, e]
+  end
+  return IsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, rows[off + length(a) + 1, e])
+end
+
+@inline forcingColumns(::Nothing, N) = 0
+@inline forcingColumns(::AbstractMatrix, N) = N + 1
+
+# One cell's isobaric reaction over 'step' from the first substep 'h0': the
+# explicit bypass where 'sTol' allows it, else the stiff method. Returns the
+# substep to start the next with, or the failure negated, and the substeps
+# taken and rejected.
+@inline function integrateIsobaric!(y, method, rc, step, h0, w, sTol)
+  sTol > zero(sTol) && tryExplicitIsobaricStep!(y, rc, step, sTol) && return step, 0
+  out = stiffIntegrate!(y, method, rc, step, h0, w)
+  return (out.status == STIFF_DONE ? out.step : -oftype(step, out.status)), out.steps + out.rejected
+end
+
 # Integrate owned cells' chemistry as an isobaric reactor at thermodynamic
 # pressure p0 over dt, starting from (Y0, T0) with optional transport forcing
 # (fY, fh), writing final mass fractions into YOut. Collective failure input.
+# 'cost' and 'sharing' are 'reactCells!''s: the substeps each cell took, and
+# which rank integrates it, a shared cell carrying its forcing with its state.
 function reactCellsIsobaric!(method::StiffMethod, kinetics::Kinetics, gas::IdealGasMixture{N},
                              p0::Real, YOut, Y0, T0, fY, fh, dt, substep, hostGrid, ws,
-                             exec; skipTolerance::Real = 0.0) where {N}
+                             exec; skipTolerance::Real = 0.0, cost = nothing,
+                             sharing::CellSharing = KeepCells()) where {N}
   M   = N + 1
   nc  = hostGrid.nCells
   ns  = stiffScratch(method, M)
@@ -738,14 +818,32 @@ function reactCellsIsobaric!(method::StiffMethod, kinetics::Kinetics, gas::Ideal
   step  = convert(T, dt)
   p0T   = convert(T, p0)
   sTol  = convert(T, skipTolerance)
-  order = costOrder(hostGrid, substep, exec, N)
-  n     = length(order)
-  lay   = scratchLayout(exec)
+  owned = ownedMask(hostGrid, exec)
+  kin   = kinetics.table
   m     = mark!(ws)
-  nch   = scratchChunks(exec, n, per, unusedLength(ws))
+  share = shareCells(sharing, hostGrid, cost)
+  order = cellOrder(hostGrid, share, substep, exec, N)
+  # The cells another rank integrates: each one's state, first substep and forcing.
+  away = sendCells(share, hostGrid, ws, exec, M + 1 + forcingColumns(fY, N)) do rows, i, c
+    for k = 1:N
+      rows[k, i] = Y0[c, k]
+    end
+    rows[M, i] = T0[c]
+    rows[M + 1, i] = substep[c] > 0 ? substep[c] : step
+    if fY !== nothing
+      for k = 1:N
+        rows[M + 1 + k, i] = fY[c, k]
+      end
+      rows[M + N + 2, i] = fh === nothing ? zero(p0T) : fh[c]
+    end
+  end
+  incoming = away.rows
+  results  = alloc!(ws, N + 2, size(incoming, 2))
+  nOwn    = length(order)
+  n       = nOwn + size(incoming, 2)
+  lay     = scratchLayout(exec)
+  nch     = scratchChunks(exec, n, per, unusedLength(ws))
   scratch = chunkScratch!(ws, lay, per, nch)
-  owned   = ownedMask(hostGrid, exec)
-  kin     = kinetics.table
   forEachChunk(exec, n, nch) do lo, hi, ichunk
     buf  = chunkSlice(scratch, lay, ichunk)
     w    = stiffWork(method, view(buf, 1:ns), M)
@@ -755,24 +853,42 @@ function reactCellsIsobaric!(method::StiffMethod, kinetics::Kinetics, gas::Ideal
     y    = view(buf, ns + 3 * N + 1 : ns + 3 * N + M)
     fbuf = view(buf, ns + 3 * N + M + 1 : ns + 4 * N + M)
     for idx = lo:hi
-      c = order[idx]
-      owned[c] || continue
-      for k = 1:N
-        y[k] = Y0[c, k]
-      end
-      y[M] = T0[c]
-      rc  = makeIsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, fY, fh, c)
-      if sTol > zero(sTol) && tryExplicitIsobaricStep!(y, rc, step, sTol)
-        substep[c] = step
+      if idx <= nOwn
+        c = order[idx]
+        owned[c] || continue
+        for k = 1:N
+          y[k] = Y0[c, k]
+        end
+        y[M] = T0[c]
+        rc = makeIsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, fY, fh, c)
+        h, taken = integrateIsobaric!(y, method, rc, step, substep[c] > 0 ? substep[c] : step, w, sTol)
+        substep[c] = h
+        cost === nothing || (cost[c] = taken)
+        for k = 1:N
+          YOut[c, k] = y[k]
+        end
       else
-        h0  = substep[c] > 0 ? substep[c] : step
-        out = stiffIntegrate!(y, method, rc, step, h0, w)
-        substep[c] = out.status == STIFF_DONE ? out.step : -oftype(step, out.status)
-      end
-      for k = 1:N
-        YOut[c, k] = y[k]
+        e = idx - nOwn
+        for k = 1:M
+          y[k] = incoming[k, e]
+        end
+        rc = rowIsobaricReactor(kin, gas, p0T, a, b, cc, fbuf, fY, incoming, e, M + 1)
+        h, taken = integrateIsobaric!(y, method, rc, step, incoming[M + 1, e], w, sTol)
+        for k = 1:N
+          results[k, e] = y[k]
+        end
+        results[N + 1, e] = h
+        results[N + 2, e] = taken
       end
     end
+  end
+  # The cells another rank integrated, their results back in their own.
+  returnCells(away, hostGrid, ws, exec, results) do rows, i, c
+    for k = 1:N
+      YOut[c, k] = rows[k, i]
+    end
+    substep[c] = rows[N + 1, i]
+    cost === nothing || (cost[c] = rows[N + 2, i])
   end
   release!(ws, m)
   return reduceChunks(mergeFailure, SolverFailure(), exec, nc) do lo, hi, _

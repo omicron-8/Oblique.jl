@@ -448,8 +448,8 @@ centrally, at the cap in 0.33%; and the statistics hardly move:
 
 | average | ``U_b`` | ``U^+`` at ``y^+ = 10``, 30, 100 | ``u'``, ``v'``, ``w'`` | ``-u'v'`` | ``C`` clipped | ``C_s`` at ``y^+ = 10``, 100 |
 |---|---|---|---|---|---|---|
-| the filter's | +7.4% | +1.9%, +7.9%, +7.9% | 3.10, 0.69, 0.92 | 0.649 | 31.4% below zero | 0.014, 0.098 |
-| Lagrangian, upwind | +6.8% | +2.4%, +6.6%, +7.1% | 3.07, 0.70, 0.94 | 0.666 | 7.3% at zero | 0.015, 0.100 |
+| the filter's | +7.4% | +1.9%, +7.9%, +7.9% | 3.10, 0.69, 0.91 | 0.648 | 31.4% below zero | 0.014, 0.098 |
+| Lagrangian, upwind | +6.8% | +2.3%, +6.6%, +7.2% | 3.07, 0.70, 0.94 | 0.664 | 7.3% at zero | 0.015, 0.100 |
 | Lagrangian, central | +9.9% | +3.2%, +10.6%, +10.3% | 3.12, 0.71, 0.93 | 0.655 | 17.8% at zero | 0.017, 0.118 |
 
 The clipping was not what held the dynamic model back here: the coefficient

@@ -171,11 +171,13 @@ spectrum = Oblique.energySpectrum(grid, view(integ.U, :, 1:3))   # (k, E), a col
 Oblique.rescaleSpectrum!(grid, view(integ.U, :, 1:3), E; kmax = 16)  # each shell to E(k) dk
 start = Oblique.FourierField(grid, view(integ.U, :, 1:4); kmax = 8)  # start(x) on another mesh
 
-avg = Oblique.RunningAverage(1:3; products = [(1, 1), (2, 2), (3, 3), (1, 2)], start = 20.0,
-                         dir = "out", interval = 500)
+avg = Oblique.RunningAverage([Oblique.VelocityField()];
+                             products = [(Oblique.VelocityField(), Oblique.VelocityField())],
+                             start = 20.0, every = 10, dir = "out", interval = 500)
 # give avg to init beside the other callbacks; after the run
-A = Oblique.average(avg)          # a row a cell: <u>, <v>, <w>, <uu>, <vv>, <ww>, <uv>
-uv = A[:, 7] .- A[:, 1] .* A[:, 2]                            # a Reynolds stress
+uMean = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField()))
+reynolds = Oblique.evaluateField(integ, Oblique.CovarianceField(avg, Oblique.VelocityField(),
+                                                                Oblique.VelocityField()))
 ```
 
 - `TurbulentVelocity(spectrum; lengths, kmax, seed)` is a field free of
@@ -197,13 +199,16 @@ uv = A[:, 7] .- A[:, 1] .* A[:, 2]                            # a Reynolds stres
   to `kmax`, a function of position, so a field developed on one mesh starts a
   run on another of the same box; with `kmax` half a coarser box's cells, the
   modes that box holds. Both are collectives on a decomposed box.
-- `RunningAverage(columns; products, start, dir, interval)` is a callback
-  averaging columns of `U` and their products over time by the trapezoidal
-  rule, from the first state at or after `start`, in every owned cell.
-  `average(avg)` returns the averages. With `dir` it writes its own file beside
-  the restart's every `interval` steps; a continuation reads it back with
-  `readAverage!(avg, integ, dir, step)` after `readRestart!`. A mesh that
-  regrids under it is refused. Its sums are kept in `Float64` where the state
-  is, on a device in its memory, and a loop over the owned cells advances
-  them.
+- `RunningAverage(fields; products, start, every, dir, interval)` is a callback
+  averaging fields (or column integers as shorthand for `ConservedField`) and
+  their products over time by the trapezoidal rule, sampling every `every`-th
+  step from the first state at or after `start`, in every owned cell.
+  `MeanField`, `RMSField`, `CovarianceField` and `FavreMeanField` form
+  statistics on the backend (see [Fields and statistics](fields.md)), and
+  `average(avg)` returns the full host matrix. With `dir` it writes its own
+  file recording its fields' names beside the restart's every `interval` steps;
+  a continuation reads it back with `readAverage!(avg, integ, dir, step)` after
+  `readRestart!`. A mesh that regrids under it is refused. Its sums are kept in
+  `Float64` where the state is, on a device in its memory, and a loop over the
+  owned cells advances them.
 

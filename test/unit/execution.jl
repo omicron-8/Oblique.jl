@@ -1737,3 +1737,74 @@ end
     @test Oblique.thermodynamicPressure(runs[1]) === Oblique.thermodynamicPressure(runs[2])
   end
 end
+
+@asfunction @testset "threaded field evaluation reproduces serial" begin
+  mech = Oblique.readCantera(LI_MECHANISM)
+  gas  = Oblique.IdealGasMixture(mech)
+  tr   = Oblique.NewtonianFluid(law = Oblique.Sutherland(), Pr = 0.72,
+                                subgrid = Oblique.Smagorinsky())
+  phys = Oblique.NavierStokes(dim = 2, thermo = gas, transport = tr)
+  sp   = Oblique.FiniteVolume(flux = Oblique.RoeFlux(),
+                              reconstruction = Oblique.BarthJespersen(),
+                              gradient = Oblique.LeastSquares(Oblique.WideNeighbours()),
+                              faceGradient = Oblique.Corrected())
+  L = Oblique.layout(phys)
+  Ybase = Oblique.composition(mech; Y = ["H2" => 0.02, "O2" => 0.20, "OH" => 0.01, "H2O" => 0.05,
+                                         "N2" => 0.72])
+  kOH = Oblique.speciesIndex(mech, "OH")
+  kN2 = Oblique.speciesIndex(mech, "N2")
+  fs = Oblique.Field[
+    Oblique.DensityField(),
+    Oblique.VelocityField(),
+    Oblique.PressureField(),
+    Oblique.TemperatureField(),
+    Oblique.MassFractionField(mech, "OH"),
+    Oblique.MachField(),
+    Oblique.ConservedField(2),
+    Oblique.PrimitiveField(L.iP),
+    Oblique.EddyViscosityField(),
+    Oblique.CellField("KE", (u, v) -> v[L.iu2] / 2),
+    Oblique.CellField("Momentum", (u, v) -> SV(u[2], u[3]); width = 2),
+    Oblique.GradientField(Oblique.VelocityField()),
+    Oblique.VorticityField(),
+    Oblique.QCriterionField(),
+    Oblique.DilatationField(),
+  ]
+  runs = map((serial, threaded)) do exec
+    g = Oblique.CartesianGrid([24, 20], [0.0, 0.0], [1.0, 0.8])
+    for s in (:left, :right, :bottom, :top)
+      Oblique.setBC!(g, s, Oblique.SlipWall())
+    end
+    avg = Oblique.RunningAverage(
+            [Oblique.DensityField(), Oblique.VelocityField(), Oblique.GradientField(Oblique.TemperatureField())];
+            products = [(Oblique.VelocityField(), Oblique.VelocityField()),
+                        (Oblique.DensityField(), Oblique.VelocityField())])
+    integ = Oblique.init(Oblique.Problem(phys, sp), Oblique.EulerExplicit(), g;
+                         ws = Oblique.Workspace(400 * max(g.nCells, g.nFaces)), exec = exec,
+                         control = Oblique.StepControl(cfl = 0.2), callbacks = (avg,))
+    for c = 1 : g.nCells
+      x = Oblique.cellCentroid(g, c)
+      rho = 1.1 + 0.15 * sin(2pi * x[1]) * cos(pi * x[2])
+      Y = copy(Ybase)
+      dY = 0.005 * (x[1] + 0.5 * x[2])
+      Y[kOH] += dY; Y[kN2] -= dY
+      Oblique.setConservedFromPrimitive!(phys, integ.U, c, rho, [120.0 + 30.0 * x[1], -40.0 + 25.0 * x[2]],
+                                         900.0 + 150.0 * cos(pi * x[1]), Y)
+    end
+    Oblique.sync!(integ)
+    for _ = 1 : 3; Oblique.step!(integ); end
+    Oblique.sync!(integ)
+    vals = Any[Oblique.evaluateField(integ, f) for f in fs]
+    push!(vals, Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField())))
+    push!(vals, Oblique.evaluateField(integ, Oblique.RMSField(avg, Oblique.VelocityField())))
+    push!(vals, Oblique.evaluateField(integ, Oblique.CovarianceField(avg, Oblique.VelocityField(), Oblique.VelocityField())))
+    push!(vals, Oblique.evaluateField(integ, Oblique.ProductMeanField(avg, Oblique.VelocityField(), Oblique.VelocityField())))
+    push!(vals, Oblique.evaluateField(integ, Oblique.FavreMeanField(avg, Oblique.VelocityField())))
+    push!(vals, Oblique.evaluateField(integ, Oblique.GradientField(Oblique.MeanField(avg, Oblique.VelocityField()))))
+    push!(vals, Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.GradientField(Oblique.TemperatureField()))))
+    vals
+  end
+  for (sv, tv) in zip(runs[1], runs[2])
+    @test tv == sv
+  end
+end

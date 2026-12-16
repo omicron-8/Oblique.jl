@@ -50,7 +50,7 @@ checkIncompressibleForce(::Gravity, D) =
         "buoyancy = Boussinesq(...) for constant-density buoyancy.")
 
 """
-    Boussinesq(; beta, Tref, gravity, temperature = 1)
+    Boussinesq(; beta, Tref, gravity, temperature = 1, cp = nothing)
 
 Boussinesq buoyancy: scalar number `temperature`, whose diffusivity is the
 thermal one, is a temperature whose variations drive the flow with the force
@@ -58,25 +58,32 @@ thermal one, is a temperature whose variations drive the flow with the force
 `gravity` a vector in m/s². The pressure column then holds
 `p_rgh = p + rho beta (T - Tref) (g . x)`. The space must take the cell
 velocity's correction from its faces, `FaceReconstruction()` or
-`SymmetryPreserving()`.
+`SymmetryPreserving()`. The heat capacity `cp`, in J/(kg K), gives the
+temperature's conductivity, `rho cp` times its diffusivity, which a
+[`ConjugateWall`](@ref) needs.
 """
-struct Boussinesq{D,T} <: BuoyancyModel
+struct Boussinesq{D,T,C<:Union{Nothing,T}} <: BuoyancyModel
   beta        :: T
   Tref        :: T
   gravity     :: SmallVec{D,T}     # m/s^2
   temperature :: Int64             # which scalar is the temperature
+  cp          :: C                 # J/(kg K), or nothing
 end
 
-function Boussinesq(; beta::Real, Tref::Real, gravity, temperature::Integer = 1)
+function Boussinesq(; beta::Real, Tref::Real, gravity, temperature::Integer = 1, cp = nothing)
+  cp === nothing || cp > 0 || error("Boussinesq: the heat capacity must be positive, not ", cp, ".")
   g = Float64.(collect(gravity))
-  return Boussinesq{length(g),Float64}(Float64(beta), Float64(Tref),
-                                       convert(SmallVec{length(g),Float64}, g),
-                                       Int64(temperature))
+  c = cp === nothing ? nothing : Float64(cp)
+  return Boussinesq{length(g),Float64,typeof(c)}(Float64(beta), Float64(Tref),
+                                                 convert(SmallVec{length(g),Float64}, g),
+                                                 Int64(temperature), c)
 end
 
-withFloatType(::Type{T}, b::Boussinesq{D}) where {T,D} =
-  Boussinesq{D,T}(convert(T, b.beta), convert(T, b.Tref), convert(SmallVec{D,T}, b.gravity),
-                  b.temperature)
+function withFloatType(::Type{T}, b::Boussinesq{D}) where {T,D}
+  c = b.cp === nothing ? nothing : convert(T, b.cp)
+  return Boussinesq{D,T,typeof(c)}(convert(T, b.beta), convert(T, b.Tref),
+                                   convert(SmallVec{D,T}, b.gravity), b.temperature, c)
+end
 
 @inline hasBuoyancy(::Boussinesq) = true
 

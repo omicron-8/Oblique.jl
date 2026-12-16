@@ -692,7 +692,7 @@ end
 function _restartInfoBlock(grid::Grid, nv::Integer, ::Type{T}, nCells::Integer,
                            time, step, equation, geometry,
                            nProbes::Integer; state = nothing,
-                           nFaces::Integer = 0) where {T}
+                           nFaces::Integer = 0, extraInfo = ()) where {T}
   D  = _dimOf(grid)
   kv = Pair{String,String}[]
   push!(kv, "format"    => "Oblique restart " * string(Int(RESTART_VERSION)))
@@ -726,13 +726,17 @@ function _restartInfoBlock(grid::Grid, nv::Integer, ::Type{T}, nCells::Integer,
     end
     isempty(state.faces) || push!(kv, "faces" => _infoNum(nFaces))
   end
+  for (k, v) in extraInfo
+    push!(kv, String(k) => String(v))
+  end
   return kv, probes
 end
 
 function writeRestartFile(path::AbstractString, grid::Grid, U::AbstractMatrix,
                           time, step;
                           equation = nothing, geometry = nothing,
-                          geometryTime = 0.0, nProbes = RESTART_PROBES, state = nothing)
+                          geometryTime = 0.0, nProbes = RESTART_PROBES, state = nothing,
+                          extraInfo = ())
   D     = _dimOf(grid)
   cells = restartOrder(grid)
   nv    = size(U, 2)
@@ -745,7 +749,8 @@ function writeRestartFile(path::AbstractString, grid::Grid, U::AbstractMatrix,
 
   kv, probes = _restartInfoBlock(grid, nv, T, length(cells), time, step,
                                  equation, geometry, nProbes; state = state,
-                                 nFaces = faces === nothing ? 0 : length(faces.faces))
+                                 nFaces = faces === nothing ? 0 : length(faces.faces),
+                                 extraInfo = extraInfo)
 
   w = createRestartFile(path)
   try

@@ -43,6 +43,8 @@ abstract type ImplicitMarchingScheme <: MarchingScheme end
 abstract type LinearOperator end
 abstract type LinearSolver end
 
+abstract type Field end
+
 # One module, one folder per layer, the layers in order: a file reads only what
 # its own layer and the earlier ones define (test/unit/sourceTree.jl checks it).
 # Optional packages (MPI, KernelAbstractions, PNGFiles) live in package
@@ -61,6 +63,7 @@ include("backends/deviceChecks.jl")
 
 include("parallel/ownership.jl")
 include("parallel/parallel.jl")
+include("parallel/sharing.jl")
 
 include("solvers/linearSolvers.jl")
 include("solvers/gmres.jl")
@@ -109,6 +112,7 @@ include("space/redistribution.jl")
 include("space/diffusionFV.jl")
 include("space/faceOperators.jl")
 include("space/pressureVelocityFV.jl")
+include("space/fields.jl")
 
 include("physics/EulerEq.jl")
 include("physics/thermo.jl")
@@ -131,6 +135,7 @@ include("physics/incompressibleEq.jl")
 include("physics/incompressibleBoundaries.jl")
 include("physics/lowMachEq.jl")
 include("physics/lowMachBoundaries.jl")
+include("physics/fields.jl")
 
 include("adaptation/octreeRegrid.jl")
 

@@ -10,6 +10,19 @@ which hold exactly what a continuation needs.
 
 ## VTK output
 
+The simplest way to plot a run is with [fields](fields.md):
+
+```julia
+output(integ, n) = Oblique.outputVTK(integ, n, "out",
+  [Oblique.DensityField(), Oblique.PressureField(), Oblique.TemperatureField(),
+   Oblique.VelocityField()])
+```
+
+This evaluates the fields into the run's arena on its execution backend and
+copies only those columns once to the host before writing VTK XML.
+
+The lower-level grid form takes host arrays directly:
+
 ```julia
 Oblique.outputVTK(grid, n, dir, scalars, vectors; encoding = :binary, precision = :double,
               collection = nothing, timestep = n, decimate = nothing, single = nothing)

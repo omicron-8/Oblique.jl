@@ -38,24 +38,24 @@
 #
 #   run                   Ub              U+ at y+ 10, 30, 100   u'    v'    w'    -u'v'  modelled nu_t/nu
 #   DNS, Re_tau 180       15.68            8.52, 13.87, 17.15    2.66  0.84  1.09  0.723
-#   none                  16.21  +3.4%     +2.0,  +3.4,  +3.6%   2.97  0.76  1.04  0.700
-#   Smagorinsky, 0.17     14.23  -9.2%    -46.5, -24.5,  -4.0%   2.48  0.61  0.71  0.521   0.090   1.29
-#   Smagorinsky, 0.10     15.27  -2.6%    -30.2,  -9.5,  +0.1%   2.54  0.65  0.79  0.592   0.048   0.61
-#   WALE                  16.83  +7.3%     +3.4,  +8.1,  +7.7%   3.15  0.71  0.95  0.686   0.020   0.001
-#   Vreman                17.87 +14.0%     -0.3, +13.2, +15.2%   3.15  0.66  0.83  0.615   0.061   0.083
-#   Sigma                 17.19  +9.6%     +3.6, +10.1, +10.1%   3.17  0.68  0.90  0.660   0.028   0.002
-#   Sigma, MaxSpacing     18.28 +16.6%     +5.3, +18.0, +17.3%   3.34  0.63  0.81  0.612   0.099   0.010
-#   dynamic Smagorinsky   16.84  +7.4%     +1.9,  +7.9,  +7.9%   3.10  0.69  0.92  0.649   0.019   0.008
-#   dynamic, Lagrangian   16.75  +6.8%     +2.4,  +6.6,  +7.1%   3.07  0.70  0.94  0.666   0.015   0.009
-#   k-equation            14.22  -9.3%    -43.0, -22.9,  -4.8%   2.41  0.59  0.71  0.493   0.086   1.14
-#   dynamic k-equation    16.73  +6.7%     +2.3,  +7.5,  +7.1%   3.13  0.71  0.92  0.660   0.020   0.004
-#   none, 48^3            15.74  +0.4%     +0.2,  +0.7,  +0.4%   2.76  0.80  1.01  0.702
-#   WALE, 48^3            16.11  +2.7%     +1.3,  +3.6,  +2.8%   2.80  0.78  1.00  0.696   0.016   0.001
-#   Sigma, 48^3           16.38  +4.4%     +2.0,  +4.4,  +4.6%   2.82  0.75  0.99  0.685   0.026   0.003
+#   none                  16.21  +3.4%     +1.9,  +3.4,  +3.6%   2.97  0.76  1.04  0.699
+#   Smagorinsky, 0.17     14.23  -9.2%    -46.7, -24.7,  -4.0%   2.46  0.60  0.70  0.511   0.091   1.29
+#   Smagorinsky, 0.10     15.27  -2.6%    -30.2,  -9.5,  +0.1%   2.54  0.65  0.79  0.590   0.048   0.61
+#   WALE                  16.83  +7.3%     +3.4,  +8.1,  +7.7%   3.15  0.71  0.95  0.685   0.020   0.001
+#   Vreman                17.87 +14.0%     -0.3, +13.2, +15.2%   3.15  0.66  0.82  0.614   0.061   0.083
+#   Sigma                 17.18  +9.6%     +3.5, +10.1, +10.1%   3.17  0.68  0.89  0.659   0.028   0.002
+#   Sigma, MaxSpacing     18.28 +16.6%     +5.1, +18.0, +17.3%   3.34  0.63  0.80  0.609   0.099   0.009
+#   dynamic Smagorinsky   16.84  +7.4%     +1.9,  +7.9,  +7.9%   3.10  0.69  0.91  0.648   0.019   0.008
+#   dynamic, Lagrangian   16.75  +6.8%     +2.3,  +6.6,  +7.2%   3.07  0.70  0.94  0.664   0.015   0.009
+#   k-equation            14.22  -9.3%    -43.1, -22.9,  -4.8%   2.41  0.59  0.71  0.490   0.086   1.14
+#   dynamic k-equation    16.73  +6.7%     +2.2,  +7.5,  +7.1%   3.13  0.71  0.92  0.658   0.020   0.004
+#   none, 48^3            15.74  +0.4%     +0.1,  +0.7,  +0.4%   2.76  0.80  1.01  0.700
+#   WALE, 48^3            16.11  +2.7%     +1.3,  +3.6,  +2.8%   2.80  0.78  1.00  0.695   0.016   0.001
+#   Sigma, 48^3           16.38  +4.4%     +1.9,  +4.4,  +4.6%   2.82  0.75  0.99  0.683   0.026   0.003
 #   DNS, Re_tau 395       17.55            8.44, 13.49, 16.53    2.74  1.00  1.29  0.837
 #   none, 395             17.84  +1.7%     +2.6,  +3.5,  +3.0%   3.12  0.92  1.22  0.817
-#   WALE, 395             18.30  +4.3%     +3.0,  +6.5,  +6.3%   3.23  0.89  1.12  0.804   0.017   0.001
-#   Sigma, 395            18.60  +6.0%     +3.9,  +9.3,  +8.9%   3.27  0.86  1.11  0.783   0.028   0.003
+#   WALE, 395             18.30  +4.3%     +3.0,  +6.4,  +6.3%   3.23  0.88  1.12  0.803   0.017   0.001
+#   Sigma, 395            18.60  +6.0%     +3.8,  +9.3,  +8.9%   3.27  0.86  1.11  0.782   0.028   0.003
 #
 # The DNS's peaks of u', v', w' and -u'v' lie at y+ 15, 52, 35 and 30 at 180 and
 # 14, 69, 40 and 42 at 395. No model improves on the run without one. On
@@ -87,9 +87,11 @@
 #
 #     OBLIQUE_STUDIES=1 julia -t 4 channel_3D.jl     # every model on 32 x 48 x 32
 #     OBLIQUE_STUDIES=all julia -t 4 channel_3D.jl   # and none, WALE and Sigma on 48^3 and at Re_tau 395
+#     OBLIQUE_STUDIES=1 OBLIQUE_ROW=2 julia -t 16 channel_3D.jl   # one case, 1 to 3 in that order
 #
 # run the study, about eighteen hours on four threads, and the finer rows about
-# forty more.
+# forty more. 'OBLIQUE_ROW' runs one case alone, its start included, as a job
+# array on a cluster runs them.
 
 using Oblique
 using Printf, Statistics
@@ -199,21 +201,19 @@ function channel(case, subgrid; start = nothing, tAverage = Inf, tEnd, report = 
   NY  = case.N[2]
   isk = subgrid isa Union{Oblique.KEquation,Oblique.DynamicKEquation}
 
-  # Plane sums of u, v, w, uu, vv, ww, uv and the eddy viscosity, every 10 steps
-  # once averaging, and the walls' shear.
-  sums = zeros(NY, 8); samples = Ref(0); shear = Ref(0.0)
+  # Time averages of the velocity, its products and (with a subgrid model) the
+  # eddy viscosity, accumulated in the run's storage every 10 steps once
+  # averaging, and plane-averaged once at the end; the walls' shear beside it.
+  avgFields = subgrid isa Oblique.NoSubgrid ? [Oblique.VelocityField()] :
+                                              [Oblique.VelocityField(), Oblique.EddyViscosityField()]
+  avg = Oblique.RunningAverage(avgFields;
+                               products = [(Oblique.VelocityField(), Oblique.VelocityField())],
+                               start = tAverage, every = 10)
+  samples = Ref(0); shear = Ref(0.0)
   wallShear(integ) = (Oblique.surfaceLoads(integ, :bottom).force[1] + Oblique.surfaceLoads(integ, :top).force[1]) /
                      (2 * case.L[1] * case.L[3])
-  sample = function (integ, n)
+  sampleShear = function (integ, n)
     integ.t >= tAverage || return
-    E = subgrid isa Oblique.NoSubgrid ? nothing : Oblique.eddyViscosity(integ)
-    for (k, c) in enumerate(own)
-      j = place[k][2]
-      u, v, w = integ.U[c, 1], integ.U[c, 2], integ.U[c, 3]
-      sums[j, 1] += u; sums[j, 2] += v; sums[j, 3] += w
-      sums[j, 4] += u * u; sums[j, 5] += v * v; sums[j, 6] += w * w; sums[j, 7] += u * v
-      E === nothing || (sums[j, 8] += E[c])
-    end
     samples[] += 1
     shear[] += wallShear(integ)
   end
@@ -225,7 +225,7 @@ function channel(case, subgrid; start = nothing, tAverage = Inf, tEnd, report = 
   end
   integ = Oblique.init(problem, SCHEME, grid; ws = Oblique.Workspace(90 * max(grid.nCells, grid.nFaces)),
                    exec = execBackend(), control = Oblique.StepControl(cfl = 0.5),
-                   callbacks = (Oblique.Callback(Oblique.EveryStep(10), sample),
+                   callbacks = (avg, Oblique.Callback(Oblique.EveryStep(10), sampleShear),
                                 Oblique.Callback(Oblique.EveryTime(report), progress)))
   if start === nothing
     noise = Oblique.TurbulentVelocity(k -> k^4 * exp(-2 * (k / 8)^2) * 1.0e-4; lengths = case.L, kmax = 12, seed = 3)
@@ -250,8 +250,24 @@ function channel(case, subgrid; start = nothing, tAverage = Inf, tEnd, report = 
   for (k, c) in enumerate(own)
     last[place[k], :] .= integ.U[c, 1:4]
   end
-  ncol = case.N[1] * case.N[3]
-  return (; case, ys, mean = sums ./ max(samples[], 1) ./ ncol, samples = samples[],
+  plane = zeros(NY, 8)
+  if avg.weight > 0
+    # <u>, and <uu>, <uv>, <uw>, <vv>, <vw>, <ww>: the upper triangle of u with itself.
+    mU  = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField()))
+    mUU = Oblique.evaluateField(integ, Oblique.ProductMeanField(avg, Oblique.VelocityField(), Oblique.VelocityField()))
+    mE  = subgrid isa Oblique.NoSubgrid ? nothing :
+          Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.EddyViscosityField()))
+    ncol = case.N[1] * case.N[3]
+    for (k, c) in enumerate(own)
+      j = place[k][2]
+      plane[j, 1] += mU[c, 1]; plane[j, 2] += mU[c, 2]; plane[j, 3] += mU[c, 3]
+      plane[j, 4] += mUU[c, 1]; plane[j, 5] += mUU[c, 4]; plane[j, 6] += mUU[c, 6]
+      plane[j, 7] += mUU[c, 2]
+      mE === nothing || (plane[j, 8] += mE[c])
+    end
+    plane ./= ncol
+  end
+  return (; case, ys, mean = plane, samples = samples[],
           tau = shear[] / max(samples[], 1), last, steps = integ.step, seconds = time() - t0)
 end
 
@@ -288,20 +304,29 @@ function report(label, run)
   return run
 end
 
-## The default run: the channel from rest on 32 x 48 x 32 at Re_tau 180, to t = 3.
+## The default run: the channel from rest on 32 x 48 x 32 at Re_tau 180, to t = 3,
+## which a job running one case of the study skips.
 case180 = channelCase(180, (32, 48, 32))
-println("the channel at Re_tau 180 on 32 x 48 x 32, from Reichardt's profile:")
-first3 = channel(case180, Oblique.NoSubgrid(); tEnd = 3.0)
-@printf("  %d steps in %.0f s\n", first3.steps, first3.seconds)
+if isempty(get(ENV, "OBLIQUE_ROW", ""))
+  println("the channel at Re_tau 180 on 32 x 48 x 32, from Reichardt's profile:")
+  first3 = channel(case180, Oblique.NoSubgrid(); tEnd = 3.0)
+  @printf("  %d steps in %.0f s\n", first3.steps, first3.seconds)
+end
 
-## The study: the start at t = 35 without a model, then every model from it.
+## The study: for each case the start at t = 35 without a model, then each of its
+## models from it. The first case, or with OBLIQUE_STUDIES=all every case, or the
+## one 'OBLIQUE_ROW' names.
+const CASES = ((case180, MODELS), (channelCase(180, (48, 48, 48)), MODELS[[1, 4, 6]]),
+               (channelCase(395, (32, 64, 32)), MODELS[[1, 4, 6]]))
 if !STUDIES
   println("\n(the study is skipped; OBLIQUE_STUDIES=1 runs it)")
 else
   runs = Dict{String,Any}()
-  cases = FINEST ? ((case180, MODELS), (channelCase(180, (48, 48, 48)), MODELS[[1, 4, 6]]),
-                    (channelCase(395, (32, 64, 32)), MODELS[[1, 4, 6]])) : ((case180, MODELS),)
-  for (case, models) in cases
+  rowArg = get(ENV, "OBLIQUE_ROW", "")
+  picks = !isempty(rowArg) ? [parse(Int, rowArg)] : FINEST ? (1:length(CASES)) : (1:1)
+  for k in picks
+    1 <= k <= length(CASES) || error("OBLIQUE_ROW is ", k, "; the study's cases are 1 to ", length(CASES), ".")
+    case, models = CASES[k]
     start = channel(case, Oblique.NoSubgrid(); tEnd = 35.0, report = 5.0).last
     for (name, subgrid) in models
       label = "$name, $(join(case.N, " x ")), $(case.dns.Re)"
@@ -309,5 +334,5 @@ else
                                           report = 5.0))
     end
   end
-  FINEST || println("(48^3 and Re_tau 395 are skipped; OBLIQUE_STUDIES=all runs them)")
+  FINEST || !isempty(rowArg) || println("(48^3 and Re_tau 395 are skipped; OBLIQUE_STUDIES=all runs them)")
 end

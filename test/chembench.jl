@@ -109,7 +109,8 @@ function reactForm!(method, physics, U, V, dt, substep, g, ws, exec, cells, orde
   L  = Oblique.layout(physics)
   ns = Oblique.stiffScratch(method, M)
   step = convert(eltype(U), dt)
-  order = ordered ? Oblique.sortedByCost(g, substep, exec, count(c -> Oblique.isOwned(g, c), 1:g.nCells)) :
+  nOwned = count(c -> Oblique.isOwned(g, c), 1:g.nCells)
+  order = ordered ? Oblique.sortedByCost(g, substep, exec, (c for c = 1:g.nCells if Oblique.isOwned(g, c)), nOwned, nOwned) :
                     1:g.nCells
   n   = length(order)
   nch = cld(n, cells)

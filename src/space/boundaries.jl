@@ -585,6 +585,105 @@ end
 
 ghostCoefficients(bd::FixedValue, physics, dx) = (-1.0, 2 * bd.value)
 
+"""
+    ConjugateWall(; thickness, conductivity, temperature)
+    ConjugateWall(; thickness, conductivity, h, farField)
+
+A wall that conducts heat through a notional solid of `thickness`, in m, and
+`conductivity`, in W/(m K), whose far side is held at `temperature`, or gives
+its heat to a far field at `farField` through the coefficient `h`, in
+W/(m² K). The solid stores no heat, so the heat through it is the fluid's at
+the wall: `k (T_c - T_w) / d = (T_w - T_ref) / R`, `R = thickness /
+conductivity`, plus `1 / h` toward a far field, `k` the conductivity beside the
+wall at the wall's temperature, `T_c` the temperature of the cell beside it and
+`d` the cell's distance from it. So `T_w = (T_ref + psi T_c) / (1 + psi)`,
+`psi = k R / d`, and the ghost mirrors the cell about `T_w`, as at a wall held
+at it. With no thickness and a held far side it is that temperature's
+[`FixedValue`](@ref).
+
+It is the condition of a heat-conduction problem, and in a flow a wall's
+temperature, `NoSlipWall(temperature = ConjugateWall(...))`; an incompressible
+flow's Boussinesq temperature needs its heat capacity, `Boussinesq(; cp)`.
+"""
+struct ConjugateWall <: BoundaryCondition
+  thickness    :: Float64
+  conductivity :: Float64
+  h            :: Float64   # Inf where the far side's temperature is held
+  outside      :: Float64   # the far side's temperature, or the far field's
+end
+
+function ConjugateWall(; thickness::Real, conductivity::Real, temperature = nothing, h = nothing,
+                       farField = nothing)
+  thickness >= 0 || error("ConjugateWall: the thickness cannot be negative, not ", thickness, ".")
+  conductivity > 0 || error("ConjugateWall: the conductivity must be positive, not ", conductivity, ".")
+  if temperature !== nothing
+    (h === nothing && farField === nothing) ||
+      error("ConjugateWall: the far side is held at a temperature, or gives its heat to a far ",
+            "field through h; give one of the two.")
+    return ConjugateWall(Float64(thickness), Float64(conductivity), Inf, Float64(temperature))
+  end
+  (h === nothing || farField === nothing) &&
+    error("ConjugateWall: give the far side's temperature, or a heat transfer coefficient h and ",
+          "the farField temperature.")
+  h > 0 || error("ConjugateWall: the heat transfer coefficient must be positive, not ", h, ".")
+  return ConjugateWall(Float64(thickness), Float64(conductivity), Float64(h), Float64(farField))
+end
+
+# The resistance between the wall and its far side's temperature, in m² K/W.
+@inline wallResistance(w::ConjugateWall) = w.thickness / w.conductivity + 1 / w.h
+
+# The wall's temperature from the cell's, 'Tc', at the distance 'd' from it,
+# 'k' the conductivity beside the wall. With no resistance it is the far side's
+# exactly.
+@inline function conjugateWallTemperature(w::ConjugateWall, k, Tc, d)
+  T   = typeof(Tc)
+  psi = convert(T, k) * convert(T, wallResistance(w)) / convert(T, d)
+  return (convert(T, w.outside) + psi * Tc) / (1 + psi)
+end
+
+# The wall's temperature where the conductivity is the fluid's at it,
+# 'conductivityAt(T)': 'T = g(T)', 'g' the balance at the conductivity at 'T'.
+# For a gas the slope of 'g' is small, so the passes 'T <- g(T)' converge, but
+# only linearly; secant steps on the residual 'g(T) - T', from the cell's
+# temperature and the first pass, take a few evaluations of the conductivity
+# instead of tens. They end at a residual within rounding of the temperature,
+# or where it stops falling, the conductivity's own rounding reached. With no
+# resistance, or a cell at the far side's temperature, the first pass is exact
+# and ends it.
+const CONJUGATE_STEPS = 50
+
+@inline function conjugateWallTemperature(w::ConjugateWall, conductivityAt::F, Tc,
+                                          d) where {F<:Function}
+  a  = Tc
+  ga = conjugateWallTemperature(w, conductivityAt(a), Tc, d)
+  b  = ga
+  gb = conjugateWallTemperature(w, conductivityAt(b), Tc, d)
+  for _ = 1 : CONJUGATE_STEPS
+    ra, rb = ga - a, gb - b
+    abs(rb) <= 4 * eps(typeof(Tc)) * abs(gb) && return gb
+    abs(rb) >= abs(ra) && return ga
+    c = b - rb * (b - a) / (rb - ra)
+    a, ga = b, gb
+    b, gb = c, conjugateWallTemperature(w, conductivityAt(c), Tc, d)
+  end
+  return gb
+end
+
+# A conjugate wall's relation where the conductivity 'k' is constant: the ghost
+# '2 T_w - T_c', '(psi - 1) / (1 + psi) T_c + 2 T_ref / (1 + psi)', 'psi' taken
+# at half the boundary-normal width 'dx'.
+@inline function conjugateCoefficients(w::ConjugateWall, k, dx)
+  psi = 2 * Float64(k) * wallResistance(w) / dx
+  return ((psi - 1) / (1 + psi), 2 * w.outside / (1 + psi))
+end
+
+# A conjugate wall is a condition of its own for heat conduction, and a wall's
+# temperature in a flow.
+boundaryRefusal(::ConjugateWall, physics, grid, name) = conjugateWallRefusal(name)
+conjugateWallRefusal(name) =
+  "A ConjugateWall on :$name conducts heat into a temperature: it is the condition of a " *
+  "heat-conduction problem, and in a flow a wall's, NoSlipWall(temperature = ConjugateWall(...))."
+
 
 """
     updateBoundary!(grid, U, V, time, physics, exec)

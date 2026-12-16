@@ -64,6 +64,26 @@ end
 # enthalpy constant 2 h(Tw, Y_c) is updated from the interior composition.
 @inline lowMachWallEnthalpy(Tw::Float64, thermo::ThermoModel, icell) =
   mirrored(icell, 0.0)
+# A conjugate wall's temperature follows the cell's, so its constant is taken
+# from the current state each step ('enthalpyGhostConstants!').
+@inline lowMachWallEnthalpy(::ConjugateWall, thermo, icell) = mirrored(icell, 0.0)
+
+# The temperature a wall's enthalpy is taken at: the one it holds, or a
+# conjugate wall's from the balance at half the boundary-normal width 'dx', the
+# cell at 'Tc' and 'hc' of the composition 'Yc'.
+@inline lowMachWallTemperature(Tw::Float64, fluid, thermo, Tc, hc, Yc, dx) = convert(typeof(Tc), Tw)
+@inline lowMachWallTemperature(w::ConjugateWall, fluid, thermo, Tc, hc, Yc, dx) =
+  conjugateWallTemperature(w, t -> lowMachConductivity(fluid, thermo, t, Tc, hc, Yc), Tc, dx / 2)
+
+# The conductivity the enthalpy's diffusion carries between the cell and a wall
+# at 'T': the face's diffusivity, at the wall's temperature, times the mean heat
+# capacity between them, so that 'k (Tc - T)' is the flux 'alpha (hc - h(T))'.
+@inline lowMachConductivity(::Nothing, thermo, T, Tc, hc, Y) = zero(T)
+@inline function lowMachConductivity(fluid::NewtonianFluid, thermo, T, Tc, hc, Y)
+  mu = faceFluidViscosity(fluid.law, thermo, T, Y)
+  cp = T == Tc ? cpEff(thermo; T = T, Y = Y) : (hc - enthalpy(thermo; T = T, Y = Y)) / (Tc - T)
+  return faceEnthalpyDiffusivity(fluid.conduction, thermo, T, Y, mu) * cp
+end
 
 @inline function ghostRelation(bd::SlipWall, physics::LowMachNavierStokes{D},
                                grid, f, icell, ighost, dx, k) where {D}
@@ -105,8 +125,10 @@ function fillLowMachWall!(bd::NoSlipWall, group, U, V, physics::LowMachNavierSto
   reps  = ga.ghostRep
   gcell = ga.gcell
   bcell = ga.bcell
+  dxs   = ga.dx
   L     = layout(physics)
   th    = physics.thermo
+  fluid = fluidTransport(physics.transport)
   uw    = bd.velocity
   Tw    = bd.temperature
   holdK = wallHoldsModelScalars(subgridModel(physics))
@@ -130,7 +152,7 @@ function fillLowMachWall!(bd::NoSlipWall, group, U, V, physics::LowMachNavierSto
       U[g, L.ih] = U[c, L.ih]
     else
       Yc = SmallVec(k -> U[c, L.iY[k]], Val(NY))
-      hw = enthalpy(th; T = convert(eltype(U), Tw), Y = Yc)
+      hw = enthalpy(th; T = lowMachWallTemperature(Tw, fluid, th, V[c, L.iT], U[c, L.ih], Yc, dxs[ib]), Y = Yc)
       U[g, L.ih] = 2 * hw - U[c, L.ih]
     end
     updatePrimitive!(physics, U, V, g)
@@ -281,36 +303,44 @@ function addGroupDanckwertsMD!(Dphi, U, col::Int, bd::VelocityInlet, group, host
   return
 end
 
-# Update enthalpy ghost-row RHS constants for isothermal walls on multi-species
-# gases (where h_w = h(Tw, Y_c) depends on the interior cell composition).
+# Update enthalpy ghost-row RHS constants for the walls whose enthalpy follows
+# the state: isothermal walls on multi-species gases, where h_w = h(Tw, Y_c)
+# depends on the interior cell composition, and conjugate walls, whose
+# temperature follows the cell's.
 function enthalpyGhostConstants!(rhs, base, hostGrid::Grid{D}, U,
                                  physics::LowMachNavierStokes{D,NY}, exec) where {D,NY}
-  (NY > 0 && !(physics.thermo isa IdealGas)) || return base
-  hasIso = any(g -> g.boundaryCondition isa NoSlipWall &&
-                    g.boundaryCondition.temperature !== nothing,
-               values(hostGrid.boundaryGroup))
-  hasIso || return base
+  mixture = NY > 0 && !(physics.thermo isa IdealGas)
+  any(g -> wallEnthalpyFollows(g.boundaryCondition, mixture), values(hostGrid.boundaryGroup)) ||
+    return base
   copyto!(rhs, base)
-  L  = layout(physics)
-  th = physics.thermo
+  L     = layout(physics)
+  th    = physics.thermo
+  fluid = fluidTransport(physics.transport)
   for group in values(hostGrid.boundaryGroup)
     bd = group.boundaryCondition
-    (bd isa NoSlipWall && bd.temperature !== nothing) || continue
+    wallEnthalpyFollows(bd, mixture) || continue
     ga    = boundaryArrays(hostGrid, group, exec)
     reps  = ga.ghostRep
     gcell = ga.gcell
     bcell = ga.bcell
+    dxs   = ga.dx
     Tw    = bd.temperature
     forEachCell(exec, 1 : length(reps)) do i
       ib = reps[i]
       g, c = gcell[ib], bcell[ib]
       Yc = SmallVec(k -> U[c, L.iY[k]], Val(NY))
-      hw = enthalpy(th; T = convert(eltype(rhs), Tw), Y = Yc)
+      hc = convert(eltype(rhs), U[c, L.ih])
+      Tc = convert(eltype(rhs), temperatureFromH(th; h = U[c, L.ih], Y = Yc))
+      hw = enthalpy(th; T = lowMachWallTemperature(Tw, fluid, th, Tc, hc, Yc, dxs[ib]), Y = Yc)
       rhs[g] = 2 * hw
     end
   end
   return rhs
 end
+
+wallEnthalpyFollows(bd::BoundaryCondition, mixture) = false
+wallEnthalpyFollows(bd::NoSlipWall, mixture) =
+  bd.temperature isa ConjugateWall || (bd.temperature isa Float64 && mixture)
 
 evaluateBoundary!(bd::NoSlipWall, group::BoundaryGroup, U, V, time,
                   physics::LowMachNavierStokes, grid, exec) =
@@ -430,16 +460,35 @@ function checkBoundarySizes(bd::NoSlipWall, physics::LowMachNavierStokes{D}) whe
   bd.velocity === nothing || length(bd.velocity) == D ||
     error("NoSlipWall: velocity has ", length(bd.velocity), " component(s) for a ", D,
           "D flow.")
-  bd.temperature === nothing || bd.temperature > 0 ||
-    error("NoSlipWall: wall temperature must be positive, not ", bd.temperature, ".")
+  positiveWallTemperature(bd.temperature) ||
+    error("NoSlipWall: the wall's temperature, or a conjugate wall's far side's, must be ",
+          "positive, in K.")
   return
 end
+
+@inline positiveWallTemperature(::Nothing) = true
+@inline positiveWallTemperature(Tw::Float64) = Tw > 0
+@inline positiveWallTemperature(w::ConjugateWall) = w.outside > 0
 
 boundaryRefusal(::BoundaryCondition, ::LowMachNavierStokes, grid, name) =
   "low-Mach flow takes NoSlipWall, SlipWall, VelocityInlet, PressureOutlet, " *
   "ConvectiveOutlet, Periodic or Zerograd."
 boundaryRefusal(::Union{NoSlipWall,SlipWall,Periodic,Zerograd},
                 ::LowMachNavierStokes, grid, name) = nothing
+boundaryRefusal(::ConjugateWall, ::LowMachNavierStokes, grid, name) = conjugateWallRefusal(name)
+
+# A conjugate wall needs the fluid's conduction, and the wall models here state
+# a face's diffusivity, not the heat through it.
+function boundaryRefusal(bd::NoSlipWall, physics::LowMachNavierStokes, grid, name)
+  bd.temperature isa ConjugateWall || return nothing
+  fluidTransport(physics.transport) === nothing &&
+    return "A NoSlipWall on :$name conducts heat through a ConjugateWall, and the flow " *
+           "conducts none: give it a NewtonianFluid."
+  modelsWall(bd) &&
+    return "A modelled NoSlipWall on :$name has a ConjugateWall: low-Mach flow's wall models " *
+           "set the wall's diffusivity and take a held or an adiabatic wall."
+  return nothing
+end
 boundaryRefusal(::Union{VelocityInlet,PressureOutlet,ConvectiveOutlet},
                 ::LowMachNavierStokes, grid, name) = nothing
 

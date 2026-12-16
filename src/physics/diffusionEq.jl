@@ -49,9 +49,10 @@ equationSignature(problem::Problem{<:Diffusion,<:DiffusionFV}, scheme, ::Type{T}
   "DiffusionFV", "faceGradient " * stableName(problem.space.faceGradient),
   "march " * stableName(scheme)), "; ")
 
-# One variable, and no primitive variables; generic boundaries call these.
+# One variable, and no primitive variables; generic boundaries and fields call these.
 @inline nVars(::Diffusion)  = 1
 @inline nPrims(::Diffusion) = 0
+@inline primitives(::Diffusion, u::SmallVec{1,T}) where {T} = SmallVec{0,T}(())
 
 @inline function updatePrimitive!(::Diffusion, U, V, c::Integer)
   nothing
@@ -100,3 +101,10 @@ FixedFlux(; qdot) = FixedFlux(qdot)
 # T_ghost = T_c + qdot*dx/lambda
 ghostCoefficients(bd::FixedFlux, physics::Diffusion, dx) =
   (1.0, bd.qdot * dx / physics.model.lambda)
+
+# The heat through a notional solid ('ConjugateWall'), the conductivity beside
+# it the model's.
+ghostCoefficients(bd::ConjugateWall, physics::Diffusion, dx) =
+  conjugateCoefficients(bd, physics.model.lambda, dx)
+
+boundaryRefusal(::ConjugateWall, ::Diffusion, grid, name) = nothing

@@ -41,7 +41,7 @@
 #   Re_tau  NY  wall         model  U_b      U+ at y/h 0.1   0.2      0.5      first cell
 #   395     8   Spalding     none   +16.2%   -2.8%           +5.5%    +18.7%   -1.4% (y+ 49)
 #   395     8   Spalding     WALE   +17.1%   -1.5%           +6.2%    +19.6%   -0.4%
-#   395     8   equilibrium  none   +15.9%   -2.8%           +5.4%    +18.1%   -1.5%
+#   395     8   equilibrium  none   +15.9%   -2.8%           +5.3%    +18.1%   -1.5%
 #   395     8   equilibrium  WALE   +16.5%   -3.3%           +5.1%    +19.2%   -2.0%
 #   1000    20  Spalding     none   -4.0%    -1.4%           -2.1%    -6.0%    -1.0% (y+ 50)
 #   1000    20  Spalding     WALE   +2.7%    +1.6%           +4.3%    +1.8%    -1.1%
@@ -165,14 +165,12 @@ function channel(Re, N, wall, subgrid; tAverage = T_AVERAGE, tEnd = T_END, repor
   grid    = channelGrid(N, L, problem, SCHEME, side -> Oblique.NoSlipWall(model = wall))
   own, ys, row = rows(grid)
   bulk(integ) = sum(integ.U[c, 1] * Oblique.cellVolume(grid, c) for c in own) / (2 * L[1] * L[3])
-  sums = zeros(N[2], 4); samples = Ref(0); shear = Ref(0.0); bulks = Float64[]
+  avg = Oblique.RunningAverage([Oblique.VelocityField()];
+                               products = [(Oblique.VelocityField(), Oblique.VelocityField())],
+                               start = tAverage, every = 10)
+  samples = Ref(0); shear = Ref(0.0); bulks = Float64[]
   sample = function (integ, n)
     integ.t >= tAverage || return
-    for (k, c) in enumerate(own)
-      j = row[k]
-      u, v = integ.U[c, 1], integ.U[c, 2]
-      sums[j, 1] += u; sums[j, 2] += u * u; sums[j, 3] += v * v; sums[j, 4] += u * v
-    end
     samples[] += 1
     shear[] += wallShear(integ, L)
     push!(bulks, bulk(integ))
@@ -184,7 +182,7 @@ function channel(Re, N, wall, subgrid; tAverage = T_AVERAGE, tEnd = T_END, repor
   end
   integ = Oblique.init(problem, SCHEME, grid; ws = Oblique.Workspace(90 * max(grid.nCells, grid.nFaces)),
                    exec = execBackend(), control = Oblique.StepControl(cfl = 0.5),
-                   callbacks = (Oblique.Callback(Oblique.EveryStep(10), sample),
+                   callbacks = (avg, Oblique.Callback(Oblique.EveryStep(10), sample),
                                 Oblique.Callback(Oblique.EveryTime(report), progress)))
   noise = Oblique.TurbulentVelocity(k -> k^4 * exp(-2 * (k / 4)^2); lengths = L, kmax = 8, seed = 3)
   fill!(integ.U, 0.0)
@@ -198,10 +196,24 @@ function channel(Re, N, wall, subgrid; tAverage = T_AVERAGE, tEnd = T_END, repor
   Oblique.sync!(integ)
   t0 = time()
   Oblique.solve!(integ, tEnd)
-  ncol = N[1] * N[3]
+  plane = zeros(N[2], 4)
+  if avg.weight > 0
+    # <u>, and <uu>, <uv>, <uw>, <vv>, <vw>, <ww>: the upper triangle of u with itself.
+    mU  = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.VelocityField()))
+    mUU = Oblique.evaluateField(integ, Oblique.ProductMeanField(avg, Oblique.VelocityField(), Oblique.VelocityField()))
+    ncol = N[1] * N[3]
+    for (k, c) in enumerate(own)
+      j = row[k]
+      plane[j, 1] += mU[c, 1]
+      plane[j, 2] += mUU[c, 1]
+      plane[j, 3] += mUU[c, 4]
+      plane[j, 4] += mUU[c, 2]
+    end
+    plane ./= ncol
+  end
   half  = length(bulks) ÷ 2
   drift = half > 0 ? (mean(bulks[half+1:end]) / mean(bulks[1:half]) - 1) * 100 : NaN
-  return (; Re, N, ys, mean = sums ./ max(samples[], 1) ./ ncol, samples = samples[],
+  return (; Re, N, ys, mean = plane, samples = samples[],
           tau = shear[] / max(samples[], 1), drift, steps = integ.step, seconds = time() - t0)
 end
 
@@ -242,15 +254,11 @@ function ckmChannel(N; tAverage = 100.0, tEnd = 300.0, report = 10.0, wall = Obl
   grid = channelGrid(N, L, problem, scheme, side -> Oblique.NoSlipWall(temperature = Tw, model = wall))
   own, ys, row = rows(grid)
   Lay = Oblique.layout(physics)
-  sums = zeros(N[2], 3); samples = Ref(0); shear = Ref(0.0); heat = Ref(0.0)
+  avg = Oblique.RunningAverage([Oblique.DensityField(), Oblique.ConservedField(Lay.irhou[1]),
+                                Oblique.TemperatureField()]; start = tAverage, every = 10)
+  samples = Ref(0); shear = Ref(0.0); heat = Ref(0.0)
   sample = function (integ, n)
     integ.t >= tAverage || return
-    for (k, c) in enumerate(own)
-      j = row[k]
-      sums[j, 1] += integ.U[c, Lay.irho]
-      sums[j, 2] += integ.U[c, Lay.irhou[1]]
-      sums[j, 3] += integ.V[c, Lay.iT]
-    end
     samples[] += 1
     b, t = Oblique.surfaceLoads(integ, :bottom), Oblique.surfaceLoads(integ, :top)
     shear[] += (b.force[1] + t.force[1]) / (2 * L[1] * L[3])
@@ -263,7 +271,7 @@ function ckmChannel(N; tAverage = 100.0, tEnd = 300.0, report = 10.0, wall = Obl
   end
   integ = Oblique.init(problem, scheme, grid; ws = Oblique.Workspace(200 * max(grid.nCells, grid.nFaces)),
                    exec = execBackend(), control = Oblique.StepControl(cfl = 0.5),
-                   callbacks = (Oblique.Callback(Oblique.EveryStep(10), sample),
+                   callbacks = (avg, Oblique.Callback(Oblique.EveryStep(10), sample),
                                 Oblique.Callback(Oblique.EveryTime(report), progress)))
   noise = Oblique.TurbulentVelocity(k -> k^4 * exp(-2 * (k / 4)^2); lengths = L, kmax = 8, seed = 3)
   fill!(integ.U, 0.0)
@@ -279,7 +287,19 @@ function ckmChannel(N; tAverage = 100.0, tEnd = 300.0, report = 10.0, wall = Obl
   Oblique.sync!(integ)
   t0 = time()
   Oblique.solve!(integ, tEnd)
-  m = sums ./ max(samples[], 1) ./ (N[1] * N[3])
+  m = zeros(N[2], 3)
+  if avg.weight > 0
+    mRho  = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.DensityField()))
+    mRhoU = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.ConservedField(Lay.irhou[1])))
+    mT    = Oblique.evaluateField(integ, Oblique.MeanField(avg, Oblique.TemperatureField()))
+    for (k, c) in enumerate(own)
+      j = row[k]
+      m[j, 1] += mRho[c]
+      m[j, 2] += mRhoU[c]
+      m[j, 3] += mT[c]
+    end
+    m ./= (N[1] * N[3])
+  end
   return (; N, ys, mean = m, tau = shear[] / max(samples[], 1), heat = heat[] / max(samples[], 1), Tw, muW,
           gas, steps = integ.step, seconds = time() - t0)
 end

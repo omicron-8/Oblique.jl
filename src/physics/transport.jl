@@ -523,6 +523,22 @@ end
 CompositeTransport(members::Tuple) = CompositeTransport{typeof(members)}(members)
 CompositeTransport(members::TransportModel...) = CompositeTransport(members)
 
+# The NewtonianFluid member of a transport model, the one that conducts heat,
+# or nothing.
+@inline fluidTransport(::Inviscid) = nothing
+@inline fluidTransport(m::NewtonianFluid) = m
+@inline fluidTransport(::TransportModel) = nothing
+@inline fluidTransport(m::CompositeTransport) = findFluidTransport(m.members)
+@inline findFluidTransport(::Tuple{}) = nothing
+@inline findFluidTransport(t::Tuple) =
+  first(t) isa NewtonianFluid ? first(t) : findFluidTransport(Base.tail(t))
+
+# The fluid's molecular conductivity at a primitive state, or zero where no
+# member conducts heat.
+@inline fluidConductivity(::Nothing, physics, v) = zero(eltype(v))
+@inline fluidConductivity(m::NewtonianFluid, physics, v) =
+  cellConductivity(m.conduction, physics, v, cellViscosity(m.law, physics, v))
+
 launchConverted!(CompositeTransport)
 
 withFloatType(::Type{T}, c::CompositeTransport) where {T} =

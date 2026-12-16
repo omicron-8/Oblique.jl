@@ -45,5 +45,12 @@ readPartition
 readCellDecomposition
 ```
 
+## The reaction across ranks
+
+```@docs
+ShareCells
+KeepCells
+```
+
 The reductions over the owned cells of every rank, which serial drivers use
 too, are in [The run](run.md).

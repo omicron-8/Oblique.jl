@@ -44,7 +44,7 @@ end
            pressureSolver = ConjugateGradient(preconditioner = AggregationAMG(), norm = ScaledMaxNorm()),
            scalarSolver = momentumSolver, timeDerivative = BackwardEuler(),
            continuity = MassFluxContinuity(), stiffIntegrator = Rodas5P(),
-           chemistrySkipTolerance = 0.0,
+           chemistrySkipTolerance = 0.0, sharing = ShareCells(),
            outerCorrectors = 3, outerTolerance = 1e-8, correctors = 2,
            nonOrthogonalCorrectors = 1, momentumPredictor = true,
            pressureReference = 0.0)
@@ -55,10 +55,13 @@ enthalpy, species, equation-of-state density, momentum, and `correctors` inner
 PISO pressure corrections per step, stopping early once the relative density
 change drops below `outerTolerance`. Setting `chemistrySkipTolerance > 0`
 enables an explicit-rate fast path in cells where detailed-chemistry species
-and temperature changes over `dt` are both below that tolerance.
+and temperature changes over `dt` are both below that tolerance. On a
+decomposed grid the ranks share the chemistry's cells by `sharing`, as under
+[`Strang`](@ref).
 """
 struct PIMPLE{MS<:LinearSolver, PS<:LinearSolver, SS<:LinearSolver,
-              TD<:TimeDerivative, CF<:ContinuityForm, SM<:StiffMethod} <: ImplicitMarchingScheme
+              TD<:TimeDerivative, CF<:ContinuityForm, SM<:StiffMethod,
+              CS<:CellSharing} <: ImplicitMarchingScheme
   momentumSolver          :: MS
   pressureSolver          :: PS
   scalarSolver            :: SS
@@ -66,6 +69,7 @@ struct PIMPLE{MS<:LinearSolver, PS<:LinearSolver, SS<:LinearSolver,
   continuity              :: CF
   stiffIntegrator         :: SM
   chemistrySkipTolerance  :: Float64
+  sharing                 :: CS
   outerCorrectors         :: Int64
   outerTolerance          :: Float64
   correctors              :: Int64
@@ -82,7 +86,7 @@ function PIMPLE(; momentumSolver::LinearSolver = BiCGStab(preconditioner = Aggre
                 timeDerivative::TimeDerivative = BackwardEuler(),
                 continuity::ContinuityForm = MassFluxContinuity(),
                 stiffIntegrator::StiffMethod = Rodas5P(),
-                chemistrySkipTolerance::Real = 0.0,
+                chemistrySkipTolerance::Real = 0.0, sharing::CellSharing = ShareCells(),
                 outerCorrectors::Integer = 3, outerTolerance::Real = 1e-8,
                 correctors::Integer = 2,
                 nonOrthogonalCorrectors::Integer = assemblesWideSystem(pressureSolver) ? 0 : 1,
@@ -101,10 +105,16 @@ function PIMPLE(; momentumSolver::LinearSolver = BiCGStab(preconditioner = Aggre
     error("PIMPLE: a wide pressure solver solves the corrected system at once; give ",
           "nonOrthogonalCorrectors = 0.")
   return PIMPLE(momentumSolver, pressureSolver, scalarSolver, timeDerivative, continuity,
-                stiffIntegrator, Float64(chemistrySkipTolerance), Int64(outerCorrectors),
+                stiffIntegrator, Float64(chemistrySkipTolerance), sharing, Int64(outerCorrectors),
                 Float64(outerTolerance), Int64(correctors), Int64(nonOrthogonalCorrectors),
                 momentumPredictor, Float64(pressureReference))
 end
+
+# How the ranks share the chemistry's cells changes no answer, so a restart's
+# signature leaves it out, as it leaves out the backend.
+stableName(s::PIMPLE) =
+  parametrisedName(typeof(s), (typeof(s.momentumSolver), typeof(s.pressureSolver), typeof(s.scalarSolver),
+                               typeof(s.timeDerivative), typeof(s.continuity), typeof(s.stiffIntegrator)))
 
 nonOrthogonalPasses(::Uncorrected, scheme::PIMPLE) = 1
 nonOrthogonalPasses(::Corrected, scheme::PIMPLE) = 1 + scheme.nonOrthogonalCorrectors
@@ -159,6 +169,7 @@ mutable struct PIMPLECache{MS, PS, SS, MO, SO, PO, MC, PC, SC, VF, CM}
   previousStep         :: Float64
   previousMesh         :: Any
   substep              :: VF          # per-cell chemistry substep for IsobaricReactor
+  reactionCost         :: VF          # each cell's substeps in its last reaction, which the ranks share by
   previousIR           :: CM          # previous step's effective reaction rate (kg/(m^3 s))
 end
 
@@ -279,7 +290,7 @@ function init(scheme::PIMPLE,
            Float64(problem.physics.referencePressure),
            Float64(problem.physics.referencePressure), 0.0, 0.0, false, false,
            noCells(), noCells(), noCells(), noFaces(), noFaces(), noFaces(), 0.0, nothing,
-           noFaces(), noCells())
+           noFaces(), noFaces(), noCells())
 end
 
 fits(cache::PIMPLECache, scheme::PIMPLE, problem, grid, exec) =
@@ -365,6 +376,7 @@ function buildPIMPLEOperators!(cache::PIMPLECache, scheme::PIMPLE, problem, grid
   cache.faceWeight = deviceStore(exec, T.(conditionFaceWeights(physics, grid)))
   if physics.source isa Kinetics
     length(cache.substep) == nc || (cache.substep = deviceStore(exec, zeros(T, nc)))
+    length(cache.reactionCost) == nc || (cache.reactionCost = deviceStore(exec, zeros(T, nc)))
     size(cache.previousIR) == (nc, nComposition(physics)) ||
       (cache.previousIR = deviceStore(exec, zeros(T, nc, nComposition(physics))))
   end
@@ -1121,7 +1133,8 @@ function pimpleStep!(cache::PIMPLECache, scheme::PIMPLE, data, grid::Grid{D}, pr
                              dt, grid, exec)
       fail = reactCellsIsobaric!(scheme.stiffIntegrator, phys.source, phys.thermo, cache.p0,
                                  YReact, S0, T0, fY, fh, dt, cache.substep, grid, ws, exec;
-                                 skipTolerance = scheme.chemistrySkipTolerance)
+                                 skipTolerance = scheme.chemistrySkipTolerance, cost = cache.reactionCost,
+                                 sharing = scheme.sharing)
       checkFailure(grid, fail, "the isobaric chemistry reactor")
       applyReactorUpdate!(U, IR, YReact, YStar, cache.sigma, first(L.iY), grid, exec)
     end

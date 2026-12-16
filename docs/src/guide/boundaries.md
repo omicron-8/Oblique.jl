@@ -19,7 +19,7 @@ serve the run's physics is refused by name when the run is built.
 | condition | physics | what it holds |
 |---|---|---|
 | `SlipWall()` | flow | no flow through the wall, imposed on the face flux; no shear and no heat with a transport model |
-| `NoSlipWall(; velocity = nothing, temperature = nothing, model = ResolvedWall())` | viscous and incompressible flow | the fluid moves with the wall, at rest unless `velocity` is given; adiabatic unless `temperature` is; its shear and heat flux from the law of the wall with `model = WallFunction()`, or from an equilibrium layer with `model = EquilibriumWall()` ([Turbulence](turbulence.md)) |
+| `NoSlipWall(; velocity = nothing, temperature = nothing, model = ResolvedWall())` | viscous and incompressible flow | the fluid moves with the wall, at rest unless `velocity` is given; adiabatic unless `temperature` is, a number or a `ConjugateWall`; its shear and heat flux from the law of the wall with `model = WallFunction()`, or from an equilibrium layer with `model = EquilibriumWall()` ([Turbulence](turbulence.md)) |
 | `Inlet(; pressure, density, velocity, Y, Z)` | compressible | an inflow of a known state |
 | `Outlet(; pressure)` | compressible | an outflow; the pressure is held where the outflow is subsonic |
 | `Pressure(; pressure, density, velocity, Y, Z)` | compressible | an opening whose direction of flow is part of the solution |
@@ -34,9 +34,34 @@ serve the run's physics is refused by name when the run is built.
 | `FixedValue(value)` | one variable | a held value, such as a temperature |
 | `FixedFlux(; qdot)` | heat | a heat flux into the domain, in W/m² |
 | `HeatTranCoef(; h, T_ambient)` | heat | convective transfer to surroundings at `T_ambient`, the coefficient `h` in W/(m² K) |
+| `ConjugateWall(; thickness, conductivity, temperature)` or `(; thickness, conductivity, h, farField)` | heat, and a flow's `NoSlipWall(temperature = ...)` | conduction through a notional solid of `thickness` in m and `conductivity` in W/(m K), its far side held at `temperature` or open to a far field at `farField` through `h` in W/(m² K) |
 
 `Y` is an inflow's composition and `Z` its passive scalars; an inflow states
-every passive scalar it carries in. A velocity is a vector, and
+every passive scalar it carries in.
+
+## A wall that conducts
+
+`ConjugateWall` stands for a solid the mesh does not hold: a wall of a known
+thickness and conductivity, on whose far side the temperature is held or a
+far field takes the heat through a coefficient. The solid stores no heat, so
+at each face the heat the fluid conducts to the wall is the heat the solid
+passes on, and the wall's temperature settles between the cell's and the far
+side's by the ratio of the two resistances
+([Boundary conditions](../methods/boundaries.md#A-wall-that-conducts)). Thin or
+conductive, it is the far side's temperature; thick or insulating, it is the
+fluid's, nearly adiabatic.
+
+```julia
+# A 3 mm steel plate, its far side cooled by still air at 293 K.
+steel = Oblique.ConjugateWall(thickness = 3e-3, conductivity = 16.0, h = 10.0, farField = 293.0)
+Oblique.setBC!(grid, :outer, steel)                                  # heat conduction
+Oblique.setBC!(grid, :wall, Oblique.NoSlipWall(temperature = steel)) # a flow
+```
+
+It serves heat conduction, compressible flow, under a resolved wall or either
+wall model, low-Mach flow under a resolved wall, and an incompressible flow's
+Boussinesq temperature, whose conductivity `rho cp` times its diffusivity
+needs the heat capacity, `Boussinesq(; cp)`. A velocity is a vector, and
 `VelocityInlet`'s may be a function of position, read at each face's centroid.
 
 ## Choosing an opening

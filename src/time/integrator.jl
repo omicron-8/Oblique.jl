@@ -39,9 +39,11 @@ A callback's trigger: once, after a solve's last step.
 struct AtEnd <: Trigger end
 
 # The callback interface:
-#   initialize!(cb, integ)   once, before the first step
-#   afterStep!(cb, integ)    after every step, in the order the callbacks are given
-#   finalize!(cb, integ)     after the last step of a solve and its final sync
+#   checkCallback(cb, problem, grid, exec)  once, at init
+#   initialize!(cb, integ)                  once, before the first step
+#   afterStep!(cb, integ)                   after every step, in the order the callbacks are given
+#   finalize!(cb, integ)                    after the last step of a solve and its final sync
+checkCallback(cb, problem, grid, exec) = nothing
 initialize!(cb, integ) = nothing
 afterStep!(cb, integ)  = nothing
 finalize!(cb, integ)   = nothing
@@ -207,6 +209,7 @@ function init(problem::Problem, scheme::MarchingScheme, grid::Grid; ws::Workspac
   checkHalo && checkGradientHalo(grid, problem, scheme)
   checkDeviceGrid(grid, exec)
   checkDeviceScheme(scheme, exec)
+  foreach(cb -> checkCallback(cb, problem, grid, exec), cbs)
   return Integrator{typeof(problem), typeof(scheme), typeof(control), typeof(grid),
                     typeof(exec), typeof(data), typeof(cbs),
                     typeof(grid.mesh)}(problem, scheme, control, grid, exec, data, cbs,
@@ -403,13 +406,11 @@ surfaceLoads(integ::Integrator, name::Symbol) =
     eddyViscosity(integ)
 
 The dynamic eddy viscosity of the run's subgrid model in every owned cell, in
-Pa s, from the state as it stands: a host vector over the grid's cells, for an
-output's list, zero in a halo or ghost cell. A run without a subgrid model
-refuses it.
+Pa s: a host vector over the grid's cells, for an output's list, zero in a halo
+or ghost cell. It is `evaluateField(integ, EddyViscosityField())`, which syncs
+the run first. A run without a subgrid model refuses it.
 """
-eddyViscosity(integ::Integrator) =
-  eddyViscosityField(integ.problem, integ.grid, integ.data.U, integ.data.V, integ.data.ws,
-                     integ.exec)
+eddyViscosity(integ::Integrator) = evaluateField(integ, EddyViscosityField())
 
 """
     dynamicCoefficient(integ)
@@ -424,6 +425,97 @@ dynamic refuses it.
 dynamicCoefficient(integ::Integrator) =
   dynamicCoefficientField(integ.problem, integ.grid, integ.data.U, integ.data.V, integ.data.ws,
                           integ.exec)
+
+# The run's problem with the current cache-dependent physics (such as a low-Mach
+# run's current thermodynamic pressure).
+@inline problemAt(integ::Integrator) =
+  Problem(physicsAt(integ.problem.physics, integ.data.cache), integ.problem.space)
+
+# The run's problem, once each of 'fields' is checked against it and the run is
+# synced if any of them needs a synced state: what every evaluation for a
+# driver does first.
+function prepareFields!(integ::Integrator, fields)
+  prob     = problemAt(integ)
+  needSync = false
+  for f in fields
+    checkField(f, prob)
+    fieldNeeds(f) isa NeedsSyncedState && (needSync = true)
+  end
+  needSync && sync!(integ)
+  return prob
+end
+
+"""
+    evaluateField(integ, field)
+
+Evaluate `field` on `integ`'s execution backend and return its values on the
+host: a vector of length `integ.grid.nCells` for a scalar field or a matrix
+`(nCells, width)` for a multi-component field, zero outside owned cells.
+Pointwise fields read only each owned cell's `U` and derive primitives from it
+without syncing; fields that read neighbours (such as `EddyViscosityField()`)
+sync the run first. Refuses any field the run's physics cannot evaluate, by
+name.
+"""
+function evaluateField(integ::Integrator, f::Field)
+  prob = prepareFields!(integ, (f,))
+  w    = fieldWidth(f, prob, integ.grid.dim)
+  ws   = integ.data.ws
+  m    = mark!(ws)
+  buf  = alloc!(ws, integ.grid.nCells, w)
+  evaluateField!(buf, 1, f, prob, integ.grid, integ.data.U, integ.data.V, ws, integ.exec)
+  out  = w == 1 ? vec(Array(buf)) : Array(buf)
+  release!(ws, m)
+  return out
+end
+
+# An entry of an output's list: a field under its own name, or 'name => field'
+# under the name given.
+outputEntry(f::Field) = (nothing, f)
+outputEntry(p::Pair{<:AbstractString,<:Field}) = (String(p.first), p.second)
+
+function outputVTK(integ::Integrator, time, dirName, fields;
+                   encoding = :binary, precision = :double, collection = nothing,
+                   timestep = time, decimate = nothing, single = nothing)
+  grid    = integ.grid
+  dim     = grid.dim
+  entries = [outputEntry(e) for e in fields]
+  fs      = Field[f for (_, f) in entries]
+  prob    = prepareFields!(integ, fs)
+  total   = sum((fieldWidth(f, prob, dim) for f in fs); init = 0)
+
+  scalarList = Any[]
+  vectorList = Any[]
+  if total > 0
+    ws  = integ.data.ws
+    m   = mark!(ws)
+    buf = alloc!(ws, grid.nCells, total)
+    evaluateFields!(buf, fs, prob, grid, integ.data.U, integ.data.V, ws, integ.exec)
+    host = Array(buf)                 # one copy to the host for every field
+    release!(ws, m)
+
+    col = 1
+    for (given, f) in entries
+      w    = fieldWidth(f, prob, dim)
+      name = given === nothing ? fieldName(f) : given
+      if fieldIsVector(f, prob, dim)
+        push!(vectorList, (var = view(host, :, col : col + w - 1), name = name))
+      elseif w == 1
+        push!(scalarList, (var = view(host, :, col), name = name))
+      else
+        names = given === nothing ? fieldComponentNames(f, prob, dim) :
+                                    [string(given, "_", k) for k = 1 : w]
+        for k = 1 : w
+          push!(scalarList, (var = view(host, :, col + k - 1), name = names[k]))
+        end
+      end
+      col += w
+    end
+  end
+
+  return outputVTK(grid, time, dirName, scalarList, vectorList;
+                   encoding = encoding, precision = precision, collection = collection,
+                   timestep = timestep, decimate = decimate, single = single)
+end
 
 """
     writeRestart(integ, dir; shared = false)

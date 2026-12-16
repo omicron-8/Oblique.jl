@@ -20,7 +20,9 @@ in rank order, and two ranks reaching different collectives raise, naming both,
 where MPI would hang. `MPIComm` adds only the wire. That separation is the
 verification argument: loopback equal to serial and MPI equal to loopback check
 the decomposition logic and the transport apart. Each communicator states the
-reductions, `allGather`, the halo's `exchange!` and `allToAll`.
+reductions, `allGather`, the halo's `exchange!` and `allToAll`; `allToAll!`,
+the same between buffers the caller holds, goes through `allToAll` but for
+MPI's, which exchanges the buffers themselves.
 
 ## The halo
 
@@ -84,12 +86,62 @@ serial order. A group of siblings must be on one rank, or that node never
 coarsens on that rank count, silently; `siblingAligned` moves each cut to the
 nearest sibling boundary, consecutive in Morton order.
 
+## The reaction across ranks
+
+A mesh is cut by cell count, which balances the flow, whose cost is the same in
+every cell. A reaction's is not: a cell's integration takes as many substeps as
+its chemistry needs, and on a cellular detonation a rank holding the reaction
+zone takes three times what a rank of fresh gas does. A step synchronises after
+each phase, the reaction's failure check and each stage's reductions being
+collectives, so each phase waits for its slowest rank, and a partition weighted
+by each cell's whole cost cannot help: it gives the ranks heavy with chemistry
+fewer cells and unbalances the flow instead. It would also be a snapshot of a
+cost that moves with the flow.
+
+The reaction is pointwise, each cell's integration independent of its
+neighbours', so its cells can be integrated on any rank while the mesh keeps
+its partition. Under `ShareCells`, each pass of `reactCells!` (each half of
+`Strang`'s step) and of the low-Mach scheme's isobaric reactor begins by
+predicting each cell's cost from the substeps it took in the same pass a step
+before, kept in the scheme's cache; a cell with none recorded counts one. The
+ranks' sums are gathered (`allGather`) and every rank makes the same plan from
+them (`sharingPlan`): nothing when the largest is within the tolerance of the
+mean, else the ranks above the mean paired with those below in rank order, so
+no rank both sends and receives. A sending rank sends the cells from the end of
+its owned cells that bring each transfer nearest its amount (`shareCells`). The
+cells' states and first substeps are written once, into a buffer of the arena,
+a column a cell and each rank's cells together, and that buffer is what goes,
+after the counts (`sendCells`, over `allToAll!`); the receiving rank receives
+into another, integrates them after its own, and the results go back from the
+arena the same way, each rank knowing the counts (`returnCells`). On a device
+the columns are packed and unpacked by kernels and staged through the host,
+the moved cells being few.
+
+A cell's integration is the same arithmetic on any rank, so the answer is the
+one each rank would compute alone, bit for bit, whatever moves; the strategy
+is left out of a restart's signature for that reason, as the backend is.
+
+On the cellular detonation's state at four ranks in equal blocks, a step took
+13.1 s with each rank's own cells, 81% of a balanced step, and 10.7 s with the
+reaction shared, within 1% of balanced, moving 4% of the cells in the first
+half and 8% in the second. Replayed from each cell's measured cost, 64 ranks
+keep 77% to 83% of a balanced step and share 99%. A flame whose every cell
+takes one substep a pass moves nothing.
+
+Nothing a share moves is copied on the heap, because the exchange is a
+collective: a rank that stops to collect garbage inside it holds every other.
+With each cell's values copied about seven times a way into new arrays, a
+shared half allocated 13 to 21 MB a rank at 64 ranks of a cluster node, a
+collection of up to 200 ms fell inside an exchange in most halves, and a shared
+step took 0.85 s against 0.68 s kept, though its integration loops balanced.
+
 ## Collectives
 
 The reductions, every caller of `exchangeHalo!`, `checkFailure`,
 `checkOctreeInvariants`, the level diagnostics, `regrid!`, `embedBoundary!`,
 `readRestart!`, a shared `writeRestart`, `outputVTK` on a decomposed grid,
-`meshQuality`, `surfaceLoads` and `readDecomposedPolyMesh` are collectives:
+`meshQuality`, `surfaceLoads`, `readDecomposedPolyMesh` and `reactCells!` under
+`ShareCells` are collectives:
 every rank calls them at the same point. Minima and maxima are exact on any rank
 count; sums are not. A failure inside a loop is recorded and reduced, so every
 rank raises together. A diagnostic that selects cells rather than reducing

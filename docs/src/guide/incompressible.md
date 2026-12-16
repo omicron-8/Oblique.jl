@@ -206,7 +206,7 @@ zero gradient.
 ## Buoyancy
 
 ```julia
-buoyancy = Oblique.Boussinesq(; beta, Tref, gravity, temperature = 1)
+buoyancy = Oblique.Boussinesq(; beta, Tref, gravity, temperature = 1, cp = nothing)
 ```
 
 makes scalar number `temperature`, whose diffusivity is the thermal one,
@@ -217,7 +217,10 @@ correction from its faces, `velocityCorrection = FaceReconstruction()` or
 with the cell gradient is refused. `layout(physics).iT` is the temperature's
 column, and the pressure column holds `p_rgh = p + rho beta (T - Tref) (g . x)`.
 `NoSlipWall(temperature = Tw)` holds a wall's temperature; a wall that states
-none is adiabatic.
+none is adiabatic. A wall that conducts through a notional solid,
+`NoSlipWall(temperature = ConjugateWall(...))`, needs the temperature's
+conductivity, `rho cp` times its diffusivity, so the heat capacity `cp`, in
+J/(kg K) ([A wall that conducts](boundaries.md#A-wall-that-conducts)).
 
 ## A body force
 
